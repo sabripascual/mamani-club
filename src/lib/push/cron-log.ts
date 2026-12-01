@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export type CronJob = "diario" | "manana" | "manual";
+export type CronJob = "diario" | "manana" | "manual" | "recordatorios";
 
 /** Registra una corrida de los avisos automáticos (se ve en el panel de notificaciones). */
 export async function logCronRun(job: CronJob, r: { ok: boolean; planned?: number; sent?: number; detail?: string }) {

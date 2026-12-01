@@ -1,0 +1,25 @@
+name: Recordatorios para confirmar eventos
+# Cada hora llama al cron de la app (Vercel gratis solo permite crons diarios).
+# Necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
+#   APP_URL      la dirección de la app, por ejemplo https://mamani-club.vercel.app
+#   CRON_SECRET  el mismo valor que la variable CRON_SECRET de Vercel
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  recordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Llamar al cron
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Faltan los secretos APP_URL o CRON_SECRET: no se mandan recordatorios."
+            exit 0
+          fi
+          curl -fsS --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recordatorios"

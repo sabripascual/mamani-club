@@ -10,7 +10,7 @@ import { runCuotitaReminders } from "@/lib/push/cuotitas-alerts";
 import { logCronRun } from "@/lib/push/cron-log";
 
 export type NResult = { ok: boolean; error?: string; sent?: number };
-type Kind = "weekly" | "birthday" | "birthday_week" | "event_new";
+type Kind = "weekly" | "birthday" | "birthday_week" | "event_new" | "rsvp_reminder";
 
 export async function addMessage(kind: Kind, title: string, body: string): Promise<NResult> {
   const { profile } = await requireAdmin();

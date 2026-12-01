@@ -12,6 +12,8 @@ import { todayAR, formatMonth, formatDayLong } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { CategoryIcon } from "@/components/expenses/category-icon";
+import { PendingEvents } from "@/components/calendar/pending-events";
+import { pendingRsvps } from "@/lib/notifications/queries";
 
 export const metadata: Metadata = { title: "Calendario · MAMANÍ CLUB" };
 
@@ -23,10 +25,36 @@ function shiftMonth(key: string, delta: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ mes?: string; dia?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ mes?: string; dia?: string; vista?: string }> }) {
   const sp = await searchParams;
   const { profile } = await requireActiveMember();
   const today = todayAR();
+  const pendingTab = sp.vista === "sin-responder";
+  const pending = await pendingRsvps(profile.id);
+  const tabs = (
+    <div role="tablist" aria-label="Ver" className="mb-4 grid grid-cols-2 rounded-full bg-graphite/5 p-1">
+      {[
+        { href: "/calendario", label: "Calendario", on: !pendingTab, count: 0 },
+        { href: "/calendario?vista=sin-responder", label: "Sin responder", on: pendingTab, count: pending.length },
+      ].map((t) => (
+        <Link key={t.href} href={t.href} role="tab" aria-selected={t.on} replace scroll={false}
+          className={cn("inline-flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold transition", t.on ? "bg-white shadow-sm" : "text-graphite/55")}>
+          {t.label}
+          {t.count > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-dark px-1.5 text-[11px] font-bold text-white">{t.count}</span>}
+        </Link>
+      ))}
+    </div>
+  );
+  if (pendingTab) {
+    return (
+      <>
+        <PageHeader eyebrow="Calendario" title="Qué se viene" />
+        <ActionCard href="/calendario/nuevo" className="mb-6" icon={CalendarPlus} title="Nuevo evento" subtitle="Proponé un plan y que se sumen" />
+        {tabs}
+        <PendingEvents events={pending} />
+      </>
+    );
+  }
   const month = /^\d{4}-\d{2}$/.test(sp.mes ?? "") ? sp.mes! : today.slice(0, 7);
   const [y, m] = month.split("-").map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -99,6 +127,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader eyebrow="Calendario" title="Qué se viene" />
       <ActionCard href={`/calendario/nuevo${selected ? `?dia=${selected}` : ""}`} className="mb-6" icon={CalendarPlus} title="Nuevo evento" subtitle="Proponé un plan y que se sumen" />
+      {tabs}
 
       <section className="rounded-[var(--radius-card)] bg-white/70 p-4">
         <div className="mb-3 flex items-center justify-between">
