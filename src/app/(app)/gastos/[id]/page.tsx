@@ -8,7 +8,7 @@ import { getCategories, getJuntada, getJuntadaTypes, getMembers } from "@/lib/ex
 import { getAlbum } from "@/lib/photos/queries";
 import { toMiniMembers } from "@/lib/photos/members";
 import { AddToJuntada } from "@/components/expenses/add-to-juntada";
-import { GuestDebtAvatar, type GuestSummary } from "@/components/expenses/guest-debt-modal";
+import { GuestCard, type GuestSummary } from "@/components/expenses/guest-debt-modal";
 import { guestKey, guestTransfers } from "@/lib/expenses/guest-share";
 import { formatMoney } from "@/lib/money/format";
 import { formatDayLong, formatTimestamp, formatDay } from "@/lib/dates";
@@ -156,30 +156,33 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
       {active && guestDebts.length > 0 && (
         <section id="invitadas" className="mb-8 scroll-mt-6">
           <h2 className="mb-1 font-display text-xl">Invitadas</h2>
-          <p className="mb-3 text-xs text-graphite/55">Cada invitada le paga su parte a quien pagó el gasto. Tocá su inicial para pasarle la cuenta por WhatsApp. Marcan el pago quien cobra, su responsable o una admin.</p>
-          <ul className="flex flex-col gap-2">
-            {guestDebts.map((d) => {
-              const paid = !!d.guest_paid_at;
-              const canMark = isAdmin || d.member_id === me || d.creditor === me;
-              const al = aliasOf(d.creditor);
-              return (
-                <li key={d.id} className={`flex items-center gap-3 rounded-2xl p-3 ${d.member_id === me || d.creditor === me ? "bg-white ring-1 ring-rose/40" : "bg-white/55"}`}>
-                  <GuestDebtAvatar guest={guestSummaries.get(guestKey(d.member_id, d.guest_name!))!} juntadaTitle={j.title} dateLabel={formatDay(j.occurred_on)} currency={j.currency} />
-                  <ArrowRight className="size-4 shrink-0 text-graphite/35" />
-                  <MemberAvatar m={memberById.get(d.creditor)} />
-                  <div className="min-w-0 flex-1 text-sm">
-                    <p><strong>{d.guest_name}</strong>{paid ? <span className="ml-1" role="img" aria-label="pagó">🤑</span> : <span className="ml-1" role="img" aria-label="debe">🐀</span>} → <strong>{memberName(memberById.get(d.creditor), me)}</strong></p>
-                    <p className="font-semibold tabular-nums">{formatMoney(d.amount_cents, j.currency)} <span className="font-normal text-graphite/55">· {d.gasto.title}</span></p>
-                    <p className="text-xs text-graphite/55">{paid ? "Ya pagó" : "Debe"} · invitada de {memberName(memberById.get(d.member_id), me)}</p>
-                    {!paid && al && (
-                      <p className="mt-1 flex items-center gap-1.5 text-xs text-graphite/65">alias <span className="truncate font-mono font-semibold text-graphite">{al}</span><CopyAlias alias={al} label /></p>
-                    )}
-                  </div>
-                  {canMark && <GuestPaidButton shareId={d.id} juntadaId={j.id} paid={paid} />}
-                </li>
-              );
-            })}
-          </ul>
+          <p className="mb-3 text-xs text-graphite/55">Cada invitada le paga su parte a quien pagó el gasto. Tocá la tarjeta amarilla para pasarle la cuenta por WhatsApp. Marcan el pago quien cobra, su responsable o una admin.</p>
+          <div className="flex flex-col gap-3">
+            {[...guestSummaries].map(([k, g]) => (
+              <GuestCard key={k} guest={g} juntadaTitle={j.title} dateLabel={formatDay(j.occurred_on)} currency={j.currency}>
+                {guestDebts.filter((d) => guestKey(d.member_id, d.guest_name!) === k).map((d) => {
+                  const paid = !!d.guest_paid_at;
+                  const canMark = isAdmin || d.member_id === me || d.creditor === me;
+                  const al = aliasOf(d.creditor);
+                  return (
+                    <div key={d.id} className={`flex items-center gap-3 rounded-2xl p-3 ${d.member_id === me || d.creditor === me ? "bg-white ring-1 ring-rose/40" : "bg-white/75"}`}>
+                      <ArrowRight className="size-4 shrink-0 text-graphite/35" />
+                      <MemberAvatar m={memberById.get(d.creditor)} />
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p><strong>{d.guest_name}</strong>{paid ? <span className="ml-1" role="img" aria-label="pagó">🤑</span> : <span className="ml-1" role="img" aria-label="debe">🐀</span>} → <strong>{memberName(memberById.get(d.creditor), me)}</strong></p>
+                        <p className="font-semibold tabular-nums">{formatMoney(d.amount_cents, j.currency)} <span className="font-normal text-graphite/55">· {d.gasto.title}</span></p>
+                        <p className="text-xs text-graphite/55">{paid ? "Ya pagó" : "Debe"}</p>
+                        {!paid && al && (
+                          <p className="mt-1 flex items-center gap-1.5 text-xs text-graphite/65">alias <span className="truncate font-mono font-semibold text-graphite">{al}</span><CopyAlias alias={al} label /></p>
+                        )}
+                      </div>
+                      {canMark && <GuestPaidButton shareId={d.id} juntadaId={j.id} paid={paid} />}
+                    </div>
+                  );
+                })}
+              </GuestCard>
+            ))}
+          </div>
         </section>
       )}
 
