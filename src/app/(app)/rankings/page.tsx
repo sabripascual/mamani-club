@@ -3,7 +3,7 @@ import { Trophy } from "lucide-react";
 import { requireActiveMember } from "@/lib/auth/session";
 import { getMembers } from "@/lib/expenses/queries";
 import { loadDataset, parsePeriod, type PeriodParams } from "@/lib/stats/load";
-import { filterDataset, memberStats, rankings } from "@/lib/stats/compute";
+import { countableDataset, filterDataset, memberStats, rankings } from "@/lib/stats/compute";
 import { todayAR } from "@/lib/dates";
 import { displayName } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,15 +17,17 @@ export default async function RankingsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const { profile } = await requireActiveMember();
   const [dataset, { members, byId }] = await Promise.all([loadDataset(), getMembers()]);
-  const { filters } = parsePeriod(sp, todayAR());
+  const today = todayAR();
+  const { filters } = parsePeriod(sp, today);
   // Los rankings comparan integrantes: no se filtran por integrante, solo por período.
-  const ds = filterDataset(dataset, { from: filters.from, to: filters.to });
+  // Solo cuentan las juntadas que ya pasaron y tienen al menos un gasto (igual que Inicio).
+  const ds = countableDataset(filterDataset(dataset, { from: filters.from, to: filters.to }), today);
   const list = rankings(memberStats(ds), ds.juntadas.length);
 
   return (
     <>
       <PageHeader eyebrow="Rankings" title="Las del club">
-        Calculados con las juntadas reales del período. Cada juntada cuenta una sola vez.
+        Acá solo valen las juntadas que ya pasaron y tienen gastos cargados. Lo demás es chamuyo
       </PageHeader>
       <PeriodFilter sp={sp} basePath="/rankings" categories={[]} members={members.map((m) => ({ id: m.id, name: displayName(m) }))} showCategory={false} showMember={false} />
       {ds.juntadas.length === 0 ? (

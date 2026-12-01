@@ -17,3 +17,9 @@ describe("parseYearMonth (filtro del inicio)", () => {
     expect(parseYearMonth({ anio: "2026", mes: "2" }, "2026-11-13").filters).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
   });
 });
+
+describe("período financiero", () => {
+  it("lo financiero llega hasta el fin real del año (incluye juntadas futuras)", () => {
+    expect(parseYearMonth({}, "2026-11-13").filters).toMatchObject({ to: "2026-11-13", financialTo: "2026-12-31" });
+  });
+});

@@ -12,7 +12,8 @@
  *  - Invitadas: su parte NO es consumo ni presencia de la responsable; solo suma al total gastado.
  */
 
-export type StatJuntada = { id: string; title: string; occurred_on: string; type_id: string; created_by: string };
+/** `ends_on`: último día (AR) si la juntada dura varios días (sale del evento del calendario). */
+export type StatJuntada = { id: string; title: string; occurred_on: string; ends_on?: string | null; type_id: string; created_by: string };
 export type StatGasto = {
   id: string;
   juntada_id: string;
@@ -49,7 +50,11 @@ export type Dataset = {
   members: StatMember[];
 };
 
-export type Filters = { from?: string; to?: string; typeId?: string; memberId?: string };
+/**
+ * `to` llega hasta hoy (para no promediar meses futuros). `financialTo` es el fin real del
+ * período: lo pendiente y lo transferido incluyen juntadas futuras o en curso.
+ */
+export type Filters = { from?: string; to?: string; financialTo?: string; typeId?: string; memberId?: string };
 
 const toBase = (cents: number, rate: number) => Math.round(cents * rate);
 
@@ -88,6 +93,45 @@ export function filterDataset(ds: Dataset, f: Filters): Dataset {
       };
     })(),
   };
+}
+
+/** Último día de una juntada (el de fin si dura varios días). */
+export const juntadaEnd = (j: StatJuntada) => (j.ends_on && j.ends_on > j.occurred_on ? j.ends_on : j.occurred_on);
+
+/**
+ * Juntadas que cuentan para estadísticas y rankings: ya terminaron (cuentan desde el día
+ * siguiente a su fecha, o a su fecha de fin) y tienen al menos un gasto cargado. Una
+ * futura o en curso no cuenta aunque tenga gastos; una pasada sin gastos empieza a contar
+ * cuando se le carga uno.
+ */
+export function countableDataset(ds: Dataset, today: string): Dataset {
+  const withGastos = new Set(ds.gastos.map((g) => g.juntada_id));
+  const juntadas = ds.juntadas.filter((j) => withGastos.has(j.id) && juntadaEnd(j) < today);
+  const ids = new Set(juntadas.map((j) => j.id));
+  const gastos = ds.gastos.filter((g) => ids.has(g.juntada_id));
+  const gIds = new Set(gastos.map((g) => g.id));
+  return {
+    ...ds,
+    juntadas,
+    gastos,
+    shares: ds.shares.filter((s) => gIds.has(s.expense_id)),
+    attendees: ds.attendees.filter((a) => ids.has(a.juntada_id)),
+    nets: ds.nets.filter((n) => ids.has(n.juntada_id)),
+    settlements: ds.settlements.filter((s) => ids.has(s.juntada_id)),
+  };
+}
+
+/** Pendiente y ya transferido: todas las juntadas del período, sin importar si ya pasaron. */
+export function moneyFlow(ds: Dataset, memberId?: string) {
+  let pending = 0, iOwe = 0, owedToMe = 0;
+  for (const n of ds.nets) {
+    if (n.net_cents < 0) pending += -n.net_cents;
+    if (memberId && n.member_id === memberId) {
+      if (n.net_cents < 0) iOwe += -n.net_cents;
+      else owedToMe += n.net_cents;
+    }
+  }
+  return { pendingCents: pending, settledCents: ds.settlements.reduce((a, s) => a + s.amount_cents, 0), iOweCents: iOwe, owedToMeCents: owedToMe };
 }
 
 /** Cantidad de meses calendario entre dos fechas, ambos inclusive. */
