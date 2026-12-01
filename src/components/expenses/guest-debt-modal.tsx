@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Share2, X } from "lucide-react";
+import { Check, ChevronRight, Share2, X } from "lucide-react";
 import { formatMoney } from "@/lib/money/format";
 import { guestShareMessage, whatsappUrl, type GuestTransfer } from "@/lib/expenses/guest-share";
 
@@ -13,10 +13,13 @@ export type GuestSummary = {
 };
 
 /**
- * Avatar de una invitada que abre el resumen de lo que debe en la juntada, con
- * "Pasale la cuenta 💸" para mandárselo por WhatsApp (ella no usa la app).
+ * Tarjeta amarilla de una invitada: toda la cabecera (inicial, nombre, total y el ícono de
+ * compartir) abre el resumen de lo que debe en la juntada, con "Pasale la cuenta 💸" para
+ * mandárselo por WhatsApp (ella no usa la app). Debajo van sus deudas (children).
  */
-export function GuestDebtAvatar({ guest, juntadaTitle, dateLabel, currency }: { guest: GuestSummary; juntadaTitle: string; dateLabel: string; currency: string }) {
+export function GuestCard({ guest, juntadaTitle, dateLabel, currency, children }: {
+  guest: GuestSummary; juntadaTitle: string; dateLabel: string; currency: string; children?: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -28,19 +31,32 @@ export function GuestDebtAvatar({ guest, juntadaTitle, dateLabel, currency }: { 
   }, [open]);
 
   const initial = guest.name.trim().charAt(0).toUpperCase();
-  const share = () => {
-    const text = guestShareMessage({ guestName: guest.name, juntadaTitle, dateLabel, currency, total: guest.total, transfers: guest.transfers });
-    const url = whatsappUrl(text);
-    // En la app instalada algunos teléfonos bloquean la ventana nueva: entonces se abre acá.
-    if (!window.open(url, "_blank", "noopener")) window.location.href = url;
-  };
+  // Un link común (no window.open): así WhatsApp se abre aparte y la app queda como estaba.
+  const shareUrl = whatsappUrl(guestShareMessage({ guestName: guest.name, juntadaTitle, dateLabel, currency, total: guest.total, transfers: guest.transfers }));
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Ver lo que debe ${guest.name}`}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-lime text-sm font-bold ring-2 ring-transparent transition hover:ring-rose active:scale-95">
-        {initial}
-      </button>
+      <div className="overflow-hidden rounded-3xl bg-lime/45 ring-1 ring-lime">
+        <button type="button" onClick={() => setOpen(true)} aria-label={`Ver lo que debe ${guest.name} y pasarle la cuenta`}
+          className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-lime/40 active:bg-lime/60">
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-lime font-display text-lg font-bold ring-2 ring-rose">{initial}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{guest.name}</span>
+            <span className="block truncate text-xs text-graphite/60">Invitada de {guest.responsibleName}</span>
+            <span className={`block text-sm font-semibold tabular-nums ${guest.total ? "text-rose-dark" : "text-graphite/70"}`}>
+              {guest.total ? `Debe ${formatMoney(guest.total, currency)}` : "Está al día 🤑"}
+            </span>
+          </span>
+          {guest.total > 0 ? (
+            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-rose bg-lime px-3 text-xs font-semibold">
+              <Share2 className="size-4" /> Pasale la cuenta
+            </span>
+          ) : (
+            <ChevronRight className="size-5 shrink-0 text-graphite/40" />
+          )}
+        </button>
+        {children && <div className="flex flex-col gap-1.5 px-2 pb-2">{children}</div>}
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="invitada-title">
@@ -82,10 +98,10 @@ export function GuestDebtAvatar({ guest, juntadaTitle, dateLabel, currency }: { 
                     </li>
                   ))}
                 </ul>
-                <button type="button" onClick={share}
+                <a href={shareUrl} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
                   className="mt-5 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full border-2 border-rose bg-lime text-base font-semibold text-graphite shadow-lg shadow-rose/20 transition active:scale-[0.98]">
                   <Share2 className="size-5" /> Pasale la cuenta 💸
-                </button>
+                </a>
                 <p className="mt-2 text-center text-xs text-graphite/50">Se abre WhatsApp con el mensaje listo. Sigue pendiente hasta que se marque Pagado.</p>
               </>
             )}
