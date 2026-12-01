@@ -8,6 +8,8 @@ import { getCategories, getJuntada, getJuntadaTypes, getMembers } from "@/lib/ex
 import { getAlbum } from "@/lib/photos/queries";
 import { toMiniMembers } from "@/lib/photos/members";
 import { AddToJuntada } from "@/components/expenses/add-to-juntada";
+import { GuestDebtAvatar, type GuestSummary } from "@/components/expenses/guest-debt-modal";
+import { guestKey, guestTransfers } from "@/lib/expenses/guest-share";
 import { formatMoney } from "@/lib/money/format";
 import { formatDayLong, formatTimestamp, formatDay } from "@/lib/dates";
 import { Card } from "@/components/ui/card";
@@ -42,6 +44,20 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
   // Alias de quien tiene que cobrar: el que eligió al cargar su gasto, o su principal.
   const aliasesBy = await getAliases([...new Set([...transfers.map((t) => t.to_member), ...guestDebts.map((d) => d.creditor)])]);
   const aliasOf = (memberId: string) => refundAliasFor(gastos, memberId, aliasesBy.get(memberId)?.[0]?.alias);
+  // Resumen por invitada (todas sus deudas de la juntada) para el modal "Pasale la cuenta".
+  const guestSummaries = new Map<string, GuestSummary>();
+  for (const d of guestDebts) {
+    const k = guestKey(d.member_id, d.guest_name!);
+    if (guestSummaries.has(k)) continue;
+    const mine = guestDebts.filter((x) => guestKey(x.member_id, x.guest_name!) === k);
+    guestSummaries.set(k, {
+      name: d.guest_name!.trim(),
+      responsibleName: memberName(memberById.get(d.member_id)),
+      ...guestTransfers(mine.map((x) => ({
+        creditorId: x.creditor, creditorName: memberName(memberById.get(x.creditor)), alias: aliasOf(x.creditor), cents: x.amount_cents, paid: !!x.guest_paid_at,
+      }))),
+    });
+  }
 
   const me = profile.id;
   const isAdmin = profile.role === "admin";
@@ -140,15 +156,15 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
       {active && guestDebts.length > 0 && (
         <section id="invitadas" className="mb-8 scroll-mt-6">
           <h2 className="mb-1 font-display text-xl">Invitadas</h2>
-          <p className="mb-3 text-xs text-graphite/55">Cada invitada le paga su parte a quien pagó el gasto. Lo marcan su responsable o una admin.</p>
+          <p className="mb-3 text-xs text-graphite/55">Cada invitada le paga su parte a quien pagó el gasto. Tocá su inicial para pasarle la cuenta por WhatsApp. Marcan el pago quien cobra, su responsable o una admin.</p>
           <ul className="flex flex-col gap-2">
             {guestDebts.map((d) => {
               const paid = !!d.guest_paid_at;
-              const canMark = isAdmin || d.member_id === me;
+              const canMark = isAdmin || d.member_id === me || d.creditor === me;
               const al = aliasOf(d.creditor);
               return (
                 <li key={d.id} className={`flex items-center gap-3 rounded-2xl p-3 ${d.member_id === me || d.creditor === me ? "bg-white ring-1 ring-rose/40" : "bg-white/55"}`}>
-                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-lime text-sm font-bold">{d.guest_name!.charAt(0).toUpperCase()}</span>
+                  <GuestDebtAvatar guest={guestSummaries.get(guestKey(d.member_id, d.guest_name!))!} juntadaTitle={j.title} dateLabel={formatDay(j.occurred_on)} currency={j.currency} />
                   <ArrowRight className="size-4 shrink-0 text-graphite/35" />
                   <MemberAvatar m={memberById.get(d.creditor)} />
                   <div className="min-w-0 flex-1 text-sm">
