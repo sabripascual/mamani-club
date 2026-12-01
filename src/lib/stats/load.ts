@@ -36,12 +36,15 @@ export const loadDataset = cache(async (): Promise<Dataset> => {
     // Avisos de deuda enviados (para "El roedor"); el historial completo solo lo ven las admins.
     fetchAll<StatDebtReminder>(() => supabase.rpc("debt_reminders_sent").order("sent_on") as unknown as Q),
   ]);
+  // Fin de las juntadas de varios días: el del evento del calendario del que salieron.
+  const { data: linked } = await supabase.from("events").select("juntada_id, ends_at").not("juntada_id", "is", null).not("ends_at", "is", null);
+  const endsOn = new Map((linked ?? []).map((e) => [e.juntada_id as string, AR.format(new Date(e.ends_at as string))]));
   // Solo gastos de juntadas activas (los de juntadas anuladas también quedan anulados, pero por las dudas).
   const active = new Set(juntadas.map((j) => j.id));
   const g = gastos.filter((x) => active.has(x.juntada_id)).map((x) => ({ ...x, base_amount_cents: Number(x.base_amount_cents), fx_rate: Number(x.fx_rate) }));
   const gIds = new Set(g.map((x) => x.id));
   return {
-    juntadas,
+    juntadas: juntadas.map((j) => ({ ...j, ends_on: endsOn.get(j.id) ?? null })),
     gastos: g,
     shares: shares.filter((x) => gIds.has(x.expense_id)).map((x) => ({ ...x, amount_cents: Number(x.amount_cents) })),
     attendees: attendees.filter((a) => active.has(a.juntada_id)),
@@ -95,10 +98,11 @@ function parseRange(sp: PeriodParams, today: string): { filters: Filters; label:
       label = `Año ${y}`;
     }
   }
-  // El promedio mensual no debe contar meses futuros del año en curso.
+  // El promedio mensual no debe contar meses futuros del año en curso (lo financiero sí los incluye).
+  const financialTo = to;
   if (to && to > today) to = today;
   return {
-    filters: { from, to, typeId: sp.categoria || undefined, memberId: sp.integrante || undefined },
+    filters: { from, to, financialTo, typeId: sp.categoria || undefined, memberId: sp.integrante || undefined },
     label,
     from,
     to,

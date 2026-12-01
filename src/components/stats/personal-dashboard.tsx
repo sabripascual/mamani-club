@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/money/format";
 import { formatDay, formatMonth } from "@/lib/dates";
-import { filterDataset, memberStats, monthlySeries, personalSummary, rankings, type Dataset, type Filters } from "@/lib/stats/compute";
+import { countableDataset, filterDataset, memberStats, moneyFlow, monthlySeries, personalSummary, rankings, type Dataset, type Filters } from "@/lib/stats/compute";
 import { Card } from "@/components/ui/card";
 import { BarList, ColumnChart, StatTile } from "./charts";
 
@@ -12,9 +12,12 @@ const money = (c: number) => formatMoney(c, "ARS", { round: true });
 /** Vista "Yo": mis números con el mismo análisis que el del grupo. */
 export function PersonalDashboard({ dataset, filters, today, memberId }: { dataset: Dataset; filters: Filters; today: string; memberId: string }) {
   // El filtro de integrante no aplica acá: siempre soy yo.
-  const ds = filterDataset(dataset, { ...filters, memberId: undefined });
-  const me = personalSummary(ds, memberId, { from: filters.from, to: filters.to });
-  if (me.participations === 0 && me.timesPaid === 0) {
+  // Mismo criterio que el grupo: estadísticas con juntadas que ya pasaron y tienen gastos;
+  // lo que debo y me deben, con todas las del período (también futuras o en curso).
+  const ds = countableDataset(filterDataset(dataset, { ...filters, memberId: undefined }), today);
+  const flow = moneyFlow(filterDataset(dataset, { ...filters, to: filters.financialTo, memberId: undefined }), memberId);
+  const me = { ...personalSummary(ds, memberId, { from: filters.from, to: filters.to }), iOweCents: flow.iOweCents, owedToMeCents: flow.owedToMeCents };
+  if (me.participations === 0 && me.timesPaid === 0 && me.iOweCents === 0 && me.owedToMeCents === 0) {
     return <p className="rounded-2xl bg-white/50 px-4 py-6 text-center text-sm text-graphite/60">No participaste de juntadas en este período.</p>;
   }
 

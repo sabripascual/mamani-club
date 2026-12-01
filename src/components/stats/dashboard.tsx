@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatMoney } from "@/lib/money/format";
 import { formatDay, formatMonth } from "@/lib/dates";
 import {
-  byCategory, filterDataset, financialSummary, memberStats, monthlySeries, socialSummary, topJuntadas, type Dataset, type Filters,
+  byCategory, countableDataset, filterDataset, financialSummary, memberStats, moneyFlow, monthlySeries, socialSummary, topJuntadas, type Dataset, type Filters,
 } from "@/lib/stats/compute";
 import type { Member } from "@/lib/expenses/types";
 import { displayName } from "@/lib/utils";
@@ -20,15 +20,18 @@ function names(ids: string[], byId: Map<string, Member>) {
 export function Dashboard({
   dataset, filters, today, memberById,
 }: { dataset: Dataset; filters: Filters; today: string; memberById: Map<string, Member> }) {
-  const ds = filterDataset(dataset, filters);
-  if (ds.juntadas.length === 0) {
+  // Estadísticas: solo juntadas que ya pasaron y tienen gastos (igual que Rankings).
+  const ds = countableDataset(filterDataset(dataset, filters), today);
+  // Pendiente / ya transferido: todas las juntadas del período, también futuras o en curso.
+  const flow = moneyFlow(filterDataset(dataset, { ...filters, to: filters.financialTo }));
+  if (ds.juntadas.length === 0 && flow.pendingCents === 0 && flow.settledCents === 0) {
     return <p className="rounded-2xl bg-white/50 px-4 py-6 text-center text-sm text-graphite/60">No hay juntadas en este período.</p>;
   }
-  const fin = financialSummary(ds, { from: filters.from, to: filters.to });
+  const fin = { ...financialSummary(ds, { from: filters.from, to: filters.to }), pendingCents: flow.pendingCents, settledCents: flow.settledCents };
   const stats = memberStats(ds);
   const social = socialSummary(ds, stats);
 
-  const firstMonth = (filters.from ?? ds.juntadas.map((e) => e.occurred_on).sort()[0]).slice(0, 7);
+  const firstMonth = (filters.from ?? ds.juntadas.map((e) => e.occurred_on).sort()[0] ?? today).slice(0, 7);
   const lastMonth = (filters.to ?? today).slice(0, 7);
   let series = monthlySeries(ds, firstMonth, lastMonth);
   const truncated = series.length > 24;
