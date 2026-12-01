@@ -339,13 +339,17 @@ export type Ranking = {
   title: string;
   description: string;
   unit: "count" | "money" | "percent";
+  /** Qué se cuenta, en singular y plural ("vez" / "veces"), para que el número se entienda solo. */
+  noun?: [string, string];
+  /** Explicación corta para mostrar en la tarjeta. */
+  hint: string;
   rows: { memberId: string; value: number; detail?: string }[];
   /** Quiénes empatan en el primer puesto. Vacío si no hay datos suficientes. */
   winners: string[];
 };
 
 type RankDef = {
-  key: string; title: string; description: string; unit: Ranking["unit"];
+  key: string; title: string; description: string; unit: Ranking["unit"]; noun?: [string, string]; hint: string;
   value: (s: MemberStat) => number; ascending?: boolean; minTotal?: number;
   /** Solo hay ganadora si no están todas iguales. */
   needsDifference?: boolean;
@@ -354,11 +358,15 @@ type RankDef = {
 
 export const RANKING_DEFS: RankDef[] = [
   { key: "presente", title: "No se pierde una", description: "Veces que puso “Voy” en un evento + juntadas en las que registró algún pago.", unit: "count",
+    noun: ["vez", "veces"], hint: "Suma 1 por cada “Voy” en un evento y por cada juntada en la que pagó algo.",
     value: (s) => s.going + s.paidJuntadas, detail: (s) => `${s.going} “Voy” · ${s.paidJuntadas} juntadas con pagos` },
   { key: "ausente", title: "Fantasma 👻", description: "Eventos en los que puso “No voy” o no respondió + juntadas sin ningún pago suyo.", unit: "count", minTotal: 3, needsDifference: true,
+    noun: ["vez", "veces"], hint: "Suma 1 por cada evento al que no fue (o no respondió) y por cada juntada en la que no pagó nada.",
     value: (s) => s.noShows + s.unpaidJuntadas, detail: (s) => `${s.noShows} sin ir o sin responder · ${s.unpaidJuntadas} juntadas sin pagos` },
-  { key: "gastadora", title: "De qué vive??", description: "Suma de todos sus gastos registrados (su parte en cada gasto).", unit: "money", value: (s) => s.consumedCents },
-  { key: "deudora", title: "El roedor", description: "Notificaciones de deuda que recibió hasta la fecha.", unit: "count", value: (s) => s.debtReminders,
+  { key: "gastadora", title: "De qué vive??", description: "Suma de todos sus gastos registrados (su parte en cada gasto).", unit: "money",
+    hint: "Lo que consumió en total: su parte de cada gasto.", value: (s) => s.consumedCents },
+  { key: "deudora", title: "El roedor", description: "Notificaciones de deuda que recibió hasta la fecha.", unit: "count",
+    noun: ["aviso", "avisos"], hint: "Avisos de deuda que le llegaron.", value: (s) => s.debtReminders,
     detail: (s) => `${s.debtReminders} ${s.debtReminders === 1 ? "aviso" : "avisos"} de deuda` },
 ];
 
@@ -373,7 +381,7 @@ export function rankings(stats: MemberStat[], totalJuntadas: number): Ranking[] 
     const allEqual = rows.every((r) => r.value === top);
     const meaningful = enough && (d.ascending || d.needsDifference ? !allEqual && (d.ascending || top > 0) : top > 0);
     const winners = meaningful ? rows.filter((r) => r.value === top).map((r) => r.memberId) : [];
-    return { key: d.key, title: d.title, description: d.description, unit: d.unit, rows, winners };
+    return { key: d.key, title: d.title, description: d.description, unit: d.unit, noun: d.noun, hint: d.hint, rows, winners };
   });
 }
 
