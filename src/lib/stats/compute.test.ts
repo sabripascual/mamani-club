@@ -131,7 +131,7 @@ describe("memberStats y rankings", () => {
     expect(r.adelanto).toBeUndefined();
     expect(r.deportiva).toBeUndefined();
   });
-  it("eventos: “Voy” suma a No se pierde una; “No voy” o sin responder, a Fantasma", () => {
+  it("los eventos del calendario no suman a No se pierde una ni a Fantasma (solo juntadas)", () => {
     const withEvents: typeof ds = {
       ...ds,
       events: [{ id: "e1", day: "2026-02-01", type_id: null }, { id: "e2", day: "2026-02-08", type_id: null }],
@@ -146,8 +146,10 @@ describe("memberStats y rankings", () => {
     expect(st.caro.noShows).toBe(1); // "Tal vez" no cuenta para ninguno
     expect(st.dani.noShows).toBe(2);
     const r = Object.fromEntries(rankings(memberStats(withEvents), 4).map((x) => [x.key, x]));
-    expect(r.presente.winners).toEqual(["ana"]); // 2 “Voy” + 1 juntada con pagos
-    expect(r.ausente.winners).toEqual(["dani"]); // 2 + 3
+    const base = Object.fromEntries(rankings(memberStats(ds), 4).map((x) => [x.key, x]));
+    expect(r.presente.winners).toEqual(base.presente.winners);
+    expect(r.ausente.winners).toEqual(base.ausente.winners);
+    expect(Math.max(...r.presente.rows.map((x) => x.value))).toBeLessThanOrEqual(4); // nunca más que las juntadas
   });
   it("El roedor: quien acumuló más avisos de deuda (respeta el período)", () => {
     const withLog: typeof ds = { ...ds, debtReminders: [

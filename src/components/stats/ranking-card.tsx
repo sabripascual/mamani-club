@@ -9,7 +9,7 @@ import { MemberAvatar } from "@/components/expenses/member-avatar";
 function fmt(r: Ranking, v: number) {
   if (r.unit === "money") return formatMoney(v, "ARS", { compact: true });
   if (r.unit === "percent") return `${Math.round(v * 100)}%`;
-  return String(v);
+  return r.noun ? `${v} ${v === 1 ? r.noun[0] : r.noun[1]}` : String(v);
 }
 
 export function RankingCard({ r, byId, me }: { r: Ranking; byId: Map<string, Member>; me: string }) {
@@ -18,6 +18,7 @@ export function RankingCard({ r, byId, me }: { r: Ranking; byId: Map<string, Mem
   return (
     <Card className="flex min-w-0 flex-col">
       <p className="font-display text-lg leading-tight font-semibold">{r.title}</p>
+      <p className="mt-0.5 text-xs leading-snug text-graphite/55">{r.hint}</p>
 
       {winners.length === 0 ? (
         <p className="mt-4 rounded-2xl bg-cream/80 px-3 py-4 text-center text-sm text-graphite/55">Sin datos suficientes en este período</p>
@@ -39,7 +40,7 @@ export function RankingCard({ r, byId, me }: { r: Ranking; byId: Map<string, Mem
                   </p>
                 ) : (
                   <p className="flex items-center gap-1 text-sm font-semibold">
-                    <Crown className="size-4 shrink-0 text-rose-dark" strokeWidth={1.8} /> <span className="whitespace-nowrap">Empate de {winners.length}</span>
+                    <Crown className="size-4 shrink-0 text-rose-dark" strokeWidth={1.8} /> <span className="whitespace-nowrap">Empate entre {winners.length}</span>
                   </p>
                 )}
                 {r.rows[0].detail && winners.length === 1 && <p className="truncate text-xs text-graphite/55">{r.rows[0].detail}</p>}
