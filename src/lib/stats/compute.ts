@@ -357,12 +357,13 @@ type RankDef = {
 };
 
 export const RANKING_DEFS: RankDef[] = [
-  { key: "presente", title: "No se pierde una", description: "Veces que puso “Voy” en un evento + juntadas en las que registró algún pago.", unit: "count",
-    noun: ["vez", "veces"], hint: "Suma 1 por cada “Voy” en un evento y por cada juntada en la que pagó algo.",
-    value: (s) => s.going + s.paidJuntadas, detail: (s) => `${s.going} “Voy” · ${s.paidJuntadas} juntadas con pagos` },
-  { key: "ausente", title: "Fantasma 👻", description: "Eventos en los que puso “No voy” o no respondió + juntadas sin ningún pago suyo.", unit: "count", minTotal: 3, needsDifference: true,
-    noun: ["vez", "veces"], hint: "Suma 1 por cada evento al que no fue (o no respondió) y por cada juntada en la que no pagó nada.",
-    value: (s) => s.noShows + s.unpaidJuntadas, detail: (s) => `${s.noShows} sin ir o sin responder · ${s.unpaidJuntadas} juntadas sin pagos` },
+  // Solo juntadas válidas del período: el número nunca supera "X juntadas en el período".
+  { key: "presente", title: "No se pierde una", description: "Juntadas del período en las que registró algún pago (pagó un gasto o transfirió).", unit: "count",
+    noun: ["juntada", "juntadas"], hint: "En cuántas juntadas del período puso plata: pagó un gasto o transfirió.",
+    value: (s) => s.paidJuntadas, detail: (s, total) => `${s.paidJuntadas} de ${total}` },
+  { key: "ausente", title: "Fantasma 👻", description: "Juntadas del período sin ningún pago suyo.", unit: "count", minTotal: 3, needsDifference: true,
+    noun: ["juntada", "juntadas"], hint: "En cuántas juntadas del período no puso nada: ni pagó un gasto ni transfirió.",
+    value: (s) => s.unpaidJuntadas, detail: (s, total) => `${s.unpaidJuntadas} de ${total}` },
   { key: "gastadora", title: "De qué vive??", description: "Suma de todos sus gastos registrados (su parte en cada gasto).", unit: "money",
     hint: "Lo que consumió en total: su parte de cada gasto.", value: (s) => s.consumedCents },
   { key: "deudora", title: "El roedor", description: "Notificaciones de deuda que recibió hasta la fecha.", unit: "count",
