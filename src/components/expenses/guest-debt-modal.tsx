@@ -48,8 +48,8 @@ export function GuestCard({ guest, juntadaTitle, dateLabel, currency, children }
             </span>
           </span>
           {guest.total > 0 ? (
-            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-rose bg-lime px-3 text-xs font-semibold">
-              <Share2 className="size-4" /> Pasale la cuenta
+            <span className="inline-flex size-10 shrink-0 items-center justify-center text-rose-dark" title="Pasale la cuenta">
+              <Share2 className="size-5" strokeWidth={2.2} />
             </span>
           ) : (
             <ChevronRight className="size-5 shrink-0 text-graphite/40" />
