@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Notificaciones · MAMANÍ CLUB" };
 const KIND_LABEL: Record<string, string> = {
   debtor: "Deuda", creditor: "Cobro", test: "Prueba", event: "Evento", birthday: "Cumpleaños",
   birthday_week: "Cumple en 7 días", weekly: "Frase semanal", broadcast: "Envío manual",
-  event_new: "Evento nuevo", guest_debt: "Deuda de invitada", cuotita: "Cuotita", cuotita_cobro: "Cobro de cuotitas",
+  event_new: "Evento nuevo", guest_debt: "Deuda de invitada", cuotita: "Cuotita", cuotita_cobro: "Cobro de cuotitas", rsvp_reminder: "Confirmar evento",
 };
 const fmt = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" });
 
@@ -54,7 +54,7 @@ export default async function NotificationsPanel() {
           {(runs ?? []).map((r) => (
             <li key={r.id} className="flex items-start justify-between gap-3">
               <span className="min-w-0">
-                <span className="font-semibold">{r.job === "diario" ? "10:00 · deudas y eventos" : r.job === "manana" ? "8:00 · cumples y frases" : "Manual"}</span>
+                <span className="font-semibold">{r.job === "diario" ? "10:00 · deudas y eventos" : r.job === "manana" ? "8:00 · cumples y frases" : r.job === "recordatorios" ? "Cada hora · confirmar eventos" : "Manual"}</span>
                 <span className="block text-xs text-graphite/55">{fmt.format(new Date(r.ran_at))}{r.detail ? ` · ${r.detail}` : ""}</span>
               </span>
               <span className={r.ok ? "shrink-0 text-graphite/70" : "shrink-0 font-semibold text-rose-dark"}>{r.ok ? `${r.sent}/${r.planned} enviados` : "Falló"}</span>
@@ -77,6 +77,12 @@ export default async function NotificationsPanel() {
       <Card className="mb-8">
         <MessagePool kind="event_new" messages={by("event_new")} hint="Al crear un evento le llega a todo el grupo (menos a quien lo creó) una al azar. Usá {evento} para el nombre y {fecha} para el día y la hora."
           placeholderTitle="Ej: Se armó la juntada reinas 🍸" placeholderBody="Ej: {evento} · {fecha}" />
+      </Card>
+
+      <h2 className="mb-2 font-display text-xl">Recordatorio para confirmar</h2>
+      <Card className="mb-8">
+        <MessagePool kind="rsvp_reminder" messages={by("rsvp_reminder")} hint="A quien no respondió un evento: 12 h después de creado y 21, 14, 7, 3, 1 días antes y el día (a las 10). Una al azar, sin repetir la anterior. Usá {evento} y {fecha}."
+          placeholderTitle="Ej: Vas o no vas, mamita?" placeholderBody="Ej: {evento} · {fecha}. Tocá para confirmar." />
       </Card>
 
       <h2 className="mb-2 font-display text-xl">Saludo del día del cumple (8:00)</h2>

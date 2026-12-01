@@ -6,6 +6,7 @@ import { runEventEve } from "@/lib/push/calendar-daily";
 import { ensureHolidays } from "@/lib/calendar/holidays";
 import { cronAuthorized, logCronRun } from "@/lib/push/cron-log";
 import { runCuotitaReminders } from "@/lib/push/cuotitas-alerts";
+import { runRsvpReminders } from "@/lib/push/rsvp-alerts";
 
 export const maxDuration = 60;
 
@@ -37,9 +38,11 @@ export async function GET(request: Request) {
     const result = await runDailyNotifications();
     const eve = await runEventEve();
     const cuotitas = await runCuotitaReminders();
+    // Respaldo de los recordatorios para confirmar (corren cada hora desde GitHub Actions).
+    const rsvp = await runRsvpReminders().catch(() => ({ planned: 0, sent: 0 }));
     await logCronRun("diario", {
-      ok: true, planned: result.planned + eve.planned + cuotitas.planned, sent: result.sent + eve.sent + cuotitas.sent,
-      detail: [describeByKind(result.byKind), `Cuotitas ${cuotitas.sent}/${cuotitas.planned}`, `Eventos ${eve.sent}/${eve.planned}`].filter(Boolean).join(" · "),
+      ok: true, planned: result.planned + eve.planned + cuotitas.planned + rsvp.planned, sent: result.sent + eve.sent + cuotitas.sent + rsvp.sent,
+      detail: [describeByKind(result.byKind), `Cuotitas ${cuotitas.sent}/${cuotitas.planned}`, `Eventos ${eve.sent}/${eve.planned}`, `Confirmar ${rsvp.sent}/${rsvp.planned}`].filter(Boolean).join(" · "),
     });
     return NextResponse.json({ ok: true, ...result, eventos: eve, cuotitas });
   } catch (e) {

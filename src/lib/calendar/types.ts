@@ -66,3 +66,13 @@ export function arToIso(date: string, time: string) {
 }
 
 export const RSVP_LABEL: Record<Rsvp, string> = { going: "Voy", maybe: "Tal vez", no: "No voy" };
+
+/**
+ * ¿El evento ya pasó? Se considera pasado desde su hora de inicio; uno de todo el día,
+ * al terminar ese día (hora argentina).
+ */
+export function eventStarted(e: { starts_at: string; all_day: boolean }, now = new Date()) {
+  if (e.all_day) return arDate(e.starts_at) < arDate(now.toISOString());
+  return new Date(e.starts_at).getTime() <= now.getTime();
+}
+

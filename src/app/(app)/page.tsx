@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, ReceiptText } from "lucide-react";
+import { ChevronRight, Ghost, ReceiptText } from "lucide-react";
 import { getAlbums } from "@/lib/photos/queries";
 import { MemoriesCarousel } from "@/components/photos/memories-carousel";
 import { PendingRequestsBanner } from "@/components/admin/pending-banner";
@@ -26,20 +26,21 @@ import { Dashboard } from "@/components/stats/dashboard";
 import { PersonalDashboard } from "@/components/stats/personal-dashboard";
 import { ViewToggle } from "@/components/stats/view-toggle";
 import { NotificationBell } from "@/components/notifications/bell";
-import { bellCount } from "@/lib/notifications/queries";
+import { bellCount, pendingRsvps } from "@/lib/notifications/queries";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<PeriodParams & { vista?: string }> }) {
   const sp = await searchParams;
   const { profile } = await requireActiveMember();
   const today = todayAR();
   // Todo en una sola tanda de consultas en paralelo.
-  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, cuotitas, bell] = await Promise.all([
+  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, cuotitas, bell, pendingEvents] = await Promise.all([
     loadDataset(), getMemberBalances(profile.id), getMembers(), getAlbums({ limit: 12 }), listJuntadas({}, 3),
     profile.role === "admin" ? pendingRequestsCount() : Promise.resolve(0),
     signAvatarUrls([profile.avatar_path]).then((m) => (profile.avatar_path ? (m.get(profile.avatar_path) ?? null) : null)),
     birthdaysToday(today),
     myCuotitasMonth(profile.id, `${today.slice(0, 7)}-01`),
     bellCount(profile.id),
+    pendingRsvps(profile.id),
   ]);
   const mine = balances.find((b) => b.currency === "ARS");
   // ¿Fui a las últimas juntadas? Sale de los datos de las estadísticas (sin otra consulta).
@@ -90,7 +91,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
       <InstallHint />
 
-      <div className="mb-8 grid grid-cols-2 gap-3">
+      <div className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} grid grid-cols-2 gap-3`}>
         <Link href="/gastos/balances">
           <Card className="h-full bg-rose/20 transition hover:bg-rose/30">
             <p className="text-sm text-graphite/65">Debés</p>
@@ -106,6 +107,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </Card>
         </Link>
       </div>
+
+      {pendingEvents.length > 0 && (
+        <Link href="/calendario?vista=sin-responder" className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-white/80 p-4 ring-1 ring-graphite/5 transition hover:bg-white">
+          <span className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-lime">
+            <Ghost className="size-6" />
+            <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-dark px-1 text-[11px] font-bold text-white ring-2 ring-cream">{pendingEvents.length}</span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-lg leading-tight font-semibold">Tenés planes sin confirmar</span>
+            <span className="block text-sm text-graphite/60">{pendingEvents.length === 1 ? "1 plan espera tu respuesta" : `${pendingEvents.length} planes esperan tu respuesta`}</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-rose-dark" />
+        </Link>
+      )}
 
       {cuotitas.count > 0 && (
         <Link href="/cuotitas" className="mb-8 flex items-center gap-3 rounded-[var(--radius-card)] bg-lime/60 p-4 ring-1 ring-lime transition hover:bg-lime/80">
