@@ -229,7 +229,7 @@ export async function BalanceView({ mode }: { mode: "mine" | "group" }) {
                 const involved = d.from === me || d.to === me;
                 return (
                   <li key={`${d.from}-${d.to}`}>
-                    <Link href={`/gastos/grupo?integrante=${d.from}`} className={cn("flex items-center gap-3 rounded-2xl p-3 transition hover:bg-white", involved ? "bg-white ring-1 ring-rose/40" : "bg-white/55")}>
+                    <Link href={`/gastos?integrante=${d.from}`} className={cn("flex items-center gap-3 rounded-2xl p-3 transition hover:bg-white", involved ? "bg-white ring-1 ring-rose/40" : "bg-white/55")}>
                       <MemberAvatar m={byId.get(d.from)} />
                       <ArrowRight className="size-4 shrink-0 text-graphite/35" />
                       <MemberAvatar m={byId.get(d.to)} />

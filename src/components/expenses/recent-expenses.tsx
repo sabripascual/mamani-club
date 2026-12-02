@@ -13,7 +13,7 @@ export function RecentExpenses({ items }: { items: Item[] }) {
     <section aria-label="Últimas juntadas">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="font-display text-xl">Últimas juntadas</h2>
-        <Link href="/gastos/grupo" className="inline-flex items-center gap-1 text-sm font-semibold text-rose-dark">
+        <Link href="/gastos" className="inline-flex items-center gap-1 text-sm font-semibold text-rose-dark">
           Ver más <ArrowRight className="size-4" />
         </Link>
       </div>

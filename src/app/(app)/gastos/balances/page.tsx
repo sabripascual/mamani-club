@@ -1,6 +1,17 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui/page-header";
+import { CuentasTabs } from "@/components/expenses/gastos-tabs";
+import { BalanceView } from "@/components/expenses/balance-view";
 
-/** La antigua pantalla de Balances ahora es Cuentas → Mi balance (los avisos viejos siguen llevando acá). */
-export default function BalancesRedirect() {
-  redirect("/gastos");
+export const metadata: Metadata = { title: "Mi balance · MAMANÍ CLUB" };
+
+/** Cuentas → Mi balance (adonde lleva el "Ver detalle" de Debés / Te deben): solo lo mío. */
+export default function MiBalancePage() {
+  return (
+    <>
+      <PageHeader eyebrow="Gastos" title="Cuentas" />
+      <CuentasTabs />
+      <BalanceView mode="mine" />
+    </>
+  );
 }
