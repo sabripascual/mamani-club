@@ -1,3 +1,4 @@
+import { catalogByKey } from "@/lib/notifications/catalog";
 import { requireAdmin } from "@/lib/auth/session";
 import type { Metadata } from "next";
 import { ScrollText } from "lucide-react";
@@ -36,10 +37,11 @@ const ACTION_LABELS: Record<string, string> = {
   comment_moderated: "Moderó un comentario",
   password_request_approved: "Aprobó un cambio de contraseña",
   password_request_rejected: "Rechazó un cambio de contraseña",
+  notification_setting_changed: "Cambió una notificación",
 };
 
 const ENTITY_LABELS: Record<string, string> = {
-  events: "Evento", notification_messages: "Mensaje de notificación",
+  events: "Evento", notification_messages: "Frase de notificación", notification_settings: "Notificación",
   profiles: "Integrante", group_settings: "Configuración", categories: "Categoría", juntadas: "Juntada", expenses: "Gasto", payments: "Pago (histórico)", settlements: "Transferencia", photos: "Foto", photo_comments: "Comentario", password_reset_requests: "Pedido de contraseña",
 };
 
@@ -77,9 +79,17 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   // Nombres de las personas involucradas (actoras y afectadas).
   const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.entity === "profiles" ? r.entity_id : null]).filter(Boolean))] as string[];
   const { data: people } = ids.length
-    ? await supabase.from("profiles").select("id, first_name, last_name").in("id", ids)
+    ? await supabase.from("profiles").select("id, first_name, last_name, role").in("id", ids)
     : { data: [] };
   const name = new Map((people ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+  const roleOf = new Map((people ?? []).map((p) => [p.id, p.role as string]));
+  // Qué notificación o frase se tocó, en criollo.
+  const detail = (r: Row) => {
+    if (r.entity === "notification_settings") return catalogByKey.get(r.entity_id)?.title ?? (r.entity_id === "no_molestar" ? "No molestar" : r.entity_id);
+    if (r.entity === "notification_messages") return String(r.new_values?.title ?? r.old_values?.title ?? "");
+    if (r.entity === "categories") return String(r.new_values?.name ?? r.old_values?.name ?? "");
+    return "";
+  };
 
   return (
     <>
@@ -112,7 +122,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               <Card className="p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-sm">
-                    <strong>{r.actor_id ? (name.get(r.actor_id) ?? "Alguien") : "Sistema"}</strong>{" "}
+                    <strong>{r.actor_id ? (name.get(r.actor_id) ?? "Alguien") : "Sistema"}</strong>
+                    {r.actor_id && roleOf.get(r.actor_id) === "moderator" && <span className="ml-1 rounded-full bg-lime px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-rose">Moderadora</span>}{" "}
                     {(ACTION_LABELS[r.action] ?? r.action).toLowerCase()}
                     {" · "}
                     <span className="text-graphite/60">
@@ -120,6 +131,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                       {r.entity === "profiles" && name.get(r.entity_id) ? `: ${name.get(r.entity_id)}` : ""}
                       {(r.entity === "expenses" || r.entity === "juntadas") && (r.new_values?.title || r.old_values?.title) ? `: ${String(r.new_values?.title ?? r.old_values?.title)}` : ""}
                       {(r.entity === "payments" || r.entity === "settlements") && r.new_values?.amount_cents ? `: ${formatMoney(Number(r.new_values.amount_cents))}` : ""}
+                      {detail(r) ? `: ${detail(r)}` : ""}
                     </span>
                   </p>
                   <time className="text-xs text-graphite/50">{fmt.format(new Date(r.occurred_at))}</time>
@@ -135,7 +147,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   );
 }
 
-const HIDDEN = new Set(["updated_at", "base_amount_cents", "fx_rate_date", "base_currency"]);
+const HIDDEN = new Set(["updated_at", "base_amount_cents", "fx_rate_date", "base_currency", "last_sent_at", "key"]);
 
 function show(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
@@ -144,6 +156,11 @@ function show(key: string, v: unknown): string {
     const active = v.filter((s: { is_participant?: boolean }) => s.is_participant !== false) as { guest_name?: string | null }[];
     const guests = active.filter((s) => s.guest_name).map((s) => s.guest_name);
     return `${active.length} participantes${guests.length ? ` (invitadas: ${guests.join(", ")})` : ""}`;
+  }
+  if (key === "enabled") return v ? "activada" : "pausada";
+  if (key === "params" && typeof v === "object") {
+    const e = Object.entries(v as Record<string, unknown>);
+    return e.length ? e.map(([k, x]) => `${k}: ${Array.isArray(x) ? x.join("·") : String(x)}`).join(" · ") : "—";
   }
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
