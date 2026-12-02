@@ -95,9 +95,9 @@ export async function runDailyNotifications(today = AR.format(new Date()), only?
   ];
 
   let sent = 0;
+  let attempted = 0;
   // Por tipo, para el panel: así se ve si, por ejemplo, los avisos de cobro no salen.
   const byKind: Record<string, { planned: number; sent: number }> = {};
-  for (const p of plan) (byKind[p.kind] ??= { planned: 0, sent: 0 }).planned++;
   for (const p of plan) {
     // 1) Reservar el envío (índice único por día): si el cron corre dos veces, no duplica.
     const { data: row, error } = await admin
@@ -105,7 +105,9 @@ export async function runDailyNotifications(today = AR.format(new Date()), only?
       .insert({ kind: p.kind, member_id: p.member_id, juntada_id: p.juntada_id, ref_id: p.ref_id ?? null, step: p.step, sent_on: today, title: p.title, body: p.body })
       .select("id")
       .single();
-    if (error || !row) continue;
+    if (error || !row) continue; // ya se mandó hoy: no cuenta como pendiente
+    (byKind[p.kind] ??= { planned: 0, sent: 0 }).planned++;
+    attempted++;
     // 2) Enviar. Si no llegó a ningún dispositivo, se libera para no adelantar la secuencia.
     const delivered = await sendToMember(p.member_id, { title: p.title, body: p.body, url: p.url, tag: p.tag }, subsByMember.get(p.member_id) ?? []);
     if (delivered === 0) await admin.from("notification_log").delete().eq("id", row.id);
@@ -115,5 +117,5 @@ export async function runDailyNotifications(today = AR.format(new Date()), only?
       byKind[p.kind].sent++;
     }
   }
-  return { planned: plan.length, sent, byKind };
+  return { planned: attempted, sent, byKind };
 }
