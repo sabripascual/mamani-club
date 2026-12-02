@@ -17,8 +17,13 @@ export type RsvpSent = { member_id: string; ref_id: string; step: number; sent_o
 export type RsvpPlanned = { member_id: string; ref_id: string; step: number; title: string; body: string; url: string; tag: string };
 
 const AR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
-const DAYS_BEFORE = [21, 14, 7, 3, 1, 0];
 const HOUR = 3600_000;
+
+/** Reglas editables desde el panel. */
+export type RsvpConfig = { hours: number; days: number[]; time: string };
+export const RSVP_DEFAULT: RsvpConfig = { hours: 12, days: [21, 14, 7, 3, 1, 0], time: "10:00" };
+/** Número de paso estable: 1 = el primero; N días antes = 100 − N (crece a medida que se acerca). */
+export const stepForDays = (n: number) => 100 - n;
 
 function addDays(day: string, n: number) {
   const d = new Date(`${day}T12:00:00Z`);
@@ -27,21 +32,21 @@ function addDays(day: string, n: number) {
 }
 
 /** Momentos de cada paso de un evento: [paso, cuándo vence]. */
-export function rsvpSchedule(e: Pick<RsvpEvent, "starts_at" | "created_at">): [number, Date][] {
-  const first = new Date(new Date(e.created_at).getTime() + 12 * HOUR);
+export function rsvpSchedule(e: Pick<RsvpEvent, "starts_at" | "created_at">, cfg: RsvpConfig = RSVP_DEFAULT): [number, Date][] {
+  const first = new Date(new Date(e.created_at).getTime() + cfg.hours * HOUR);
   const eventDay = AR.format(new Date(e.starts_at));
   const out: [number, Date][] = [[1, first]];
-  DAYS_BEFORE.forEach((n, i) => {
-    const at = new Date(`${addDays(eventDay, -n)}T10:00:00-03:00`);
-    if (at > first) out.push([i + 2, at]);
-  });
+  for (const n of [...new Set(cfg.days)].sort((a, b) => b - a)) {
+    const at = new Date(`${addDays(eventDay, -n)}T${cfg.time}:00-03:00`);
+    if (at > first) out.push([stepForDays(n), at]);
+  }
   return out;
 }
 
 /** El paso que toca ahora (el más reciente ya vencido), o null. */
-export function dueStep(e: RsvpEvent, now: Date) {
+export function dueStep(e: RsvpEvent, now: Date, cfg: RsvpConfig = RSVP_DEFAULT) {
   if (eventStarted(e, now)) return null;
-  const due = rsvpSchedule(e).filter(([, at]) => at <= now);
+  const due = rsvpSchedule(e, cfg).filter(([, at]) => at <= now);
   return due.length ? due[due.length - 1][0] : null;
 }
 
@@ -58,13 +63,14 @@ export function planRsvpReminders(p: {
   pool: Msg[];
   now: Date;
   rand?: () => number;
+  config?: RsvpConfig;
 }): RsvpPlanned[] {
   const today = AR.format(p.now);
   const out: RsvpPlanned[] = [];
   if (p.pool.length === 0) return out;
   const last = new Map(p.lastTitle);
   for (const e of p.events) {
-    const step = dueStep(e, p.now);
+    const step = dueStep(e, p.now, p.config);
     if (step === null) continue;
     for (const m of p.members) {
       if (m === e.created_by || p.answered.has(`${e.id}|${m}`)) continue;

@@ -14,8 +14,16 @@ export const CREDITOR_MESSAGES = [
   { title: "NOSOTRAS TE AVISAMOS!", body: "Si no les hacés acordar… ¡a llorar al campito!" },
 ] as const;
 
+/** Frases editables desde el panel (en orden). Variables: {juntada}, {monto}, {detalle}. */
+export type SeqMsg = { title: string; body: string };
+const fill = (s: string, vars: Record<string, string>) => Object.entries(vars).reduce((acc, [k, v]) => acc.replaceAll(`{${k}}`, v), s);
+
 /** El último mensaje de cada secuencia se repite hasta que se salde. */
-export function debtorMessage(step: number, juntada: string, amount: string) {
+export function debtorMessage(step: number, juntada: string, amount: string, custom?: SeqMsg[]) {
+  if (custom?.length) {
+    const m = custom[Math.min(step, custom.length) - 1];
+    return { title: fill(m.title, { juntada, monto: amount }), body: fill(m.body, { juntada, monto: amount }) };
+  }
   const m = DEBTOR_MESSAGES[Math.min(step, DEBTOR_MESSAGES.length) - 1];
   // A partir del segundo mensaje agregamos la juntada y el monto para que se
   // sepa a qué deuda corresponde (llega una notificación por juntada).
@@ -23,8 +31,12 @@ export function debtorMessage(step: number, juntada: string, amount: string) {
   return { title: m.title, body };
 }
 
-export function creditorMessage(step: number, oldest: string, others: number, amount: string) {
-  const m = CREDITOR_MESSAGES[Math.min(step, CREDITOR_MESSAGES.length) - 1];
+export function creditorMessage(step: number, oldest: string, others: number, amount: string, custom?: SeqMsg[]) {
   const detail = others > 0 ? `${oldest} y ${others} ${others === 1 ? "juntada más" : "juntadas más"}` : oldest;
+  if (custom?.length) {
+    const c = custom[Math.min(step, custom.length) - 1];
+    return { title: fill(c.title, { detalle: detail, monto: amount }), body: fill(c.body, { detalle: detail, monto: amount }) };
+  }
+  const m = CREDITOR_MESSAGES[Math.min(step, CREDITOR_MESSAGES.length) - 1];
   return { title: m.title, body: `${m.body}\n${detail} · te deben ${amount}` };
 }

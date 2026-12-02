@@ -12,7 +12,7 @@ let tables: Record<string, unknown[]> = {};
 function from(table: string) {
   const b: Record<string, unknown> = {};
   const chain = () => b;
-  for (const k of ["select", "gte", "in", "eq", "is", "update", "delete"]) b[k] = chain;
+  for (const k of ["select", "gte", "in", "eq", "is", "update", "delete", "order"]) b[k] = chain;
   b.insert = (row: Record<string, unknown>) => {
     inserted.push(row);
     return { select: () => ({ single: async () => ({ data: { id: inserted.length }, error: null }) }) };

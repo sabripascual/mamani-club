@@ -1,4 +1,5 @@
 import "server-only";
+import { notificationEnabled } from "@/lib/notifications/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pushConfigured, sendToMember } from "./send";
 
@@ -10,6 +11,7 @@ type Sub = { id: string; member_id: string; endpoint: string; p256dh: string; au
  * número que manda el teléfono). Abre el álbum de la juntada.
  */
 export async function notifyNewPhotos(juntadaId: string, uploaderId: string) {
+  if (!(await notificationEnabled("nuevo_recuerdo"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   const since = new Date(Date.now() - 15 * 60_000).toISOString();

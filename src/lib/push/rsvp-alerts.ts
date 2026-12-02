@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { planRsvpReminders, type RsvpEvent, type RsvpSent } from "./rsvp-plan";
+import { planRsvpReminders, type RsvpConfig, type RsvpEvent, type RsvpSent } from "./rsvp-plan";
 import type { Msg } from "./calendar-plan";
 import { sendToMember } from "./send";
 
@@ -9,8 +9,8 @@ const DAY = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buen
 const TIME = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hour12: false });
 type Sub = { id: string; member_id: string; endpoint: string; p256dh: string; auth: string };
 
-/** Recordatorios para confirmar eventos (corre cada hora; no duplica). */
-export async function runRsvpReminders(now = new Date()) {
+/** Recordatorios para confirmar eventos (corre con el reloj; no duplica). */
+export async function runRsvpReminders(now = new Date(), config?: RsvpConfig) {
   const admin = createAdminClient();
   const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
   const [{ data: events }, { data: people }, { data: pool }] = await Promise.all([
@@ -41,6 +41,7 @@ export async function runRsvpReminders(now = new Date()) {
     lastTitle,
     pool: pool as Msg[],
     now,
+    config,
   });
   if (plan.length === 0) return { planned: 0, sent: 0 };
 

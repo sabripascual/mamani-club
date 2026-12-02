@@ -1,4 +1,5 @@
 import "server-only";
+import { notificationEnabled } from "@/lib/notifications/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pushConfigured, sendToMember } from "./send";
 
@@ -20,7 +21,8 @@ export async function notifyAdmins(payload: { title: string; body: string; url: 
 }
 
 /** Alguien pidió acceso al club. */
-export function notifyAdminsNewRequest(displayName: string) {
+export async function notifyAdminsNewRequest(displayName: string) {
+  if (!(await notificationEnabled("solicitud_acceso"))) return 0;
   return notifyAdmins({
     title: "Nueva solicitud de acceso",
     body: `${displayName} quiere sumarse al club. Tocá para aprobarla.`,
@@ -30,7 +32,8 @@ export function notifyAdminsNewRequest(displayName: string) {
 }
 
 /** Alguien olvidó su contraseña y pide una temporal. */
-export function notifyAdminsPasswordRequest(displayName: string) {
+export async function notifyAdminsPasswordRequest(displayName: string) {
+  if (!(await notificationEnabled("pedido_contrasena"))) return 0;
   return notifyAdmins({
     title: "Pedido de cambio de contraseña",
     body: `${displayName} olvidó su contraseña. Tocá para generarle una temporal.`,

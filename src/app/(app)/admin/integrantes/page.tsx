@@ -27,6 +27,7 @@ export default async function MembersPage() {
                 <MemberIdentity m={m} />
                 <div className="flex shrink-0 gap-1.5 text-xs font-semibold">
                   {m.role === "admin" && <span className="rounded-full bg-graphite px-2.5 py-1 text-cream">Admin</span>}
+                  {m.role === "moderator" && <span className="rounded-full bg-lime px-2.5 py-1 ring-1 ring-rose">Moderadora</span>}
                   {m.status === "inactive" && <span className="rounded-full bg-powder px-2.5 py-1">Desactivada</span>}
                 </div>
               </div>

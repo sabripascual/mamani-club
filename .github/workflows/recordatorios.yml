@@ -1,5 +1,5 @@
-name: Recordatorios para confirmar eventos
-# Cada hora llama al cron de la app (Vercel gratis solo permite crons diarios).
+name: Reloj de notificaciones (respaldo)
+# Respaldo del reloj de Supabase: GitHub lo corre más o menos cada hora (a veces cada 2-3 h). Nunca duplica.
 # Necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
 #   APP_URL      la dirección de la app, por ejemplo https://mamani-club.vercel.app
 #   CRON_SECRET  el mismo valor que la variable CRON_SECRET de Vercel
@@ -22,4 +22,4 @@ jobs:
             echo "::warning::Faltan los secretos APP_URL o CRON_SECRET: no se mandan recordatorios."
             exit 0
           fi
-          curl -fsS --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recordatorios"
+          curl -fsS --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/reloj"

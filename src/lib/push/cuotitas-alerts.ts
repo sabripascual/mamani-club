@@ -1,4 +1,5 @@
 import "server-only";
+import { notificationEnabled } from "@/lib/notifications/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/money/format";
 import { pushConfigured, sendToMember } from "./send";
@@ -21,6 +22,7 @@ async function subsFor(admin: ReturnType<typeof createAdminClient>, ids: string[
 
 /** Cuotita nueva: a cada deudora, cuántas cuotas le tocan, de cuánto y desde cuándo. */
 export async function notifyCuotitaCreated(cuotitaId: string, actorId: string) {
+  if (!(await notificationEnabled("cuotita_nueva"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   const [{ data: c }, { data: inst }] = await Promise.all([
@@ -48,6 +50,7 @@ export async function notifyCuotitaCreated(cuotitaId: string, actorId: string) {
 
 /** Cuotas pagadas: a quien cobra (si la marcó la deudora) o a la deudora (si la marcó quien cobra). */
 export async function notifyInstallmentsPaid(ids: string[], actorId: string) {
+  if (!(await notificationEnabled("cuotita_pagada"))) return;
   if (!pushConfigured() || ids.length === 0) return;
   const admin = createAdminClient();
   const { data: inst } = await admin.from("cuotita_installments").select("cuotita_id, member_id, amount_cents, number").in("id", ids);
@@ -68,7 +71,7 @@ export async function notifyInstallmentsPaid(ids: string[], actorId: string) {
 }
 
 /** Corrida diaria (10:00): recordatorios de cuotas del mes y atrasadas. */
-export async function runCuotitaReminders(today = AR.format(new Date())) {
+export async function runCuotitaReminders(today = AR.format(new Date()), only?: ("cuotita" | "cuotita_cobro")[]) {
   const admin = createAdminClient();
   const month = `${today.slice(0, 7)}-01`;
   const { data: rows, error } = await admin.from("cuotita_installments")
@@ -89,7 +92,8 @@ export async function runCuotitaReminders(today = AR.format(new Date())) {
     creditor_name: who.get(r.cuotitas.paid_by) ?? "tu amiga", debtor_name: who.get(r.member_id) ?? "Alguien",
     number: r.number, installments: r.cuotitas.installments, due_month: r.due_month, amount_cents: Number(r.amount_cents),
   }));
-  const plan = planCuotitaReminders(today, due, (m) => activeSet.has(m) && (subs.get(m)?.length ?? 0) > 0, (c) => formatMoney(c));
+  const plan = planCuotitaReminders(today, due, (m) => activeSet.has(m) && (subs.get(m)?.length ?? 0) > 0, (c) => formatMoney(c))
+    .filter((p) => !only || only.includes(p.kind));
   let sent = 0;
   for (const p of plan) {
     // Una vez por día (índice único del registro): si el cron corre dos veces, no duplica.

@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/money/format";
 import { planNotifications, type LogEntry, type PendingDebt } from "./plan";
 import { planGuestReminders, type GuestDebt } from "./guest-plan";
 import { sendToMember } from "./send";
+import { getSetting, loadMessages, loadStoredSettings } from "@/lib/notifications/settings";
 
 const AR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
 
@@ -16,7 +17,9 @@ export function describeByKind(byKind: Record<string, { planned: number; sent: n
   return Object.entries(byKind).map(([k, v]) => `${NAMES[k] ?? k} ${v.sent}/${v.planned}`).join(" · ");
 }
 
-export async function runDailyNotifications(today = AR.format(new Date())) {
+export type DailyKind = "debtor" | "creditor" | "guest_debt";
+
+export async function runDailyNotifications(today = AR.format(new Date()), only?: DailyKind[]) {
   const admin = createAdminClient();
 
   // Deudas = transferencias pendientes de cada juntada (pago neto, estilo Tricount)
@@ -64,6 +67,13 @@ export async function runDailyNotifications(today = AR.format(new Date())) {
   for (const s of subs ?? []) subsByMember.set(s.member_id, [...(subsByMember.get(s.member_id) ?? []), s]);
   const canNotify = (m: string) => active.has(m) && (subsByMember.get(m)?.length ?? 0) > 0;
   const money = (c: number, cur: string) => formatMoney(c, cur, { round: true });
+  // Reglas y frases del panel (si no hay, los valores de siempre).
+  const stored = await loadStoredSettings();
+  const [debtorMsgs, creditorMsgs, guestMsgs] = await Promise.all([loadMessages("debtor"), loadMessages("creditor"), loadMessages("guest_debt")]);
+  const creditorEvery = Number((await getSetting("acreedora", stored)).params.cada) || 2;
+  const guestEvery = Number((await getSetting("invitada_debe", stored)).params.cada) || 2;
+  const guestMsg = guestMsgs.length ? guestMsgs[Math.floor(Math.random() * guestMsgs.length)] : undefined;
+  const wants = (k: DailyKind) => !only || only.includes(k);
 
   const logEntries = (log ?? []).map((l) => ({ kind: l.kind, member_id: l.member_id, expense_id: l.juntada_id, sent_on: l.sent_on })) as LogEntry[];
   // Deudoras: una por juntada (montos sumados). Quien cobra: resumen con todas las transferencias.
@@ -75,12 +85,13 @@ export async function runDailyNotifications(today = AR.format(new Date())) {
       responsible_id: g.responsible_id, creditor_name: g.creditor_id === g.responsible_id ? "vos" : (nameOf.get(g.creditor_id) ?? "quien pagó"),
       amount_cents: Number(g.amount_cents), currency: g.currency, created_on: AR.format(new Date(g.created_at)),
     })),
-    canNotify, money,
+    canNotify, money, { every: guestEvery, message: guestMsg },
   ).map((r) => ({ ...r, step: 1 }));
+  const opts = { creditorEvery, debtorMsgs, creditorMsgs };
   const plan: Planned[] = [
-    ...planNotifications(today, debtorDebts, logEntries, canNotify, money).filter((p) => p.kind === "debtor").map(toPlanned),
-    ...planNotifications(today, debts, logEntries, canNotify, money).filter((p) => p.kind === "creditor").map(toPlanned),
-    ...guestPlan,
+    ...(wants("debtor") ? planNotifications(today, debtorDebts, logEntries, canNotify, money, opts).filter((p) => p.kind === "debtor").map(toPlanned) : []),
+    ...(wants("creditor") ? planNotifications(today, debts, logEntries, canNotify, money, opts).filter((p) => p.kind === "creditor").map(toPlanned) : []),
+    ...(wants("guest_debt") ? guestPlan : []),
   ];
 
   let sent = 0;

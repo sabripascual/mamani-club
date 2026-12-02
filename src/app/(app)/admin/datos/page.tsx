@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/session";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui/card";
@@ -7,6 +8,7 @@ export const metadata: Metadata = { title: "Datos · MAMANÍ CLUB" };
 
 /** Zona de mantenimiento: empezar las pruebas de cero sin tocar a las usuarias. */
 export default async function AdminDataPage() {
+  await requireAdmin();
   const supabase = await createClient();
   const count = async (table: string) => (await supabase.from(table).select("*", { count: "exact", head: true })).count ?? 0;
   const [juntadas, gastos, eventos, fotos, cuotitas, usuarias] = await Promise.all([
