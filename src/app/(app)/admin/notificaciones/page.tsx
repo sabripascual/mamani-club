@@ -26,6 +26,8 @@ export default async function NotificationsPanel({ searchParams }: { searchParam
   const { seccion } = await searchParams;
   const { profile } = await requireModerator();
   const isAdmin = profile.role === "admin";
+  const { data: perm } = isAdmin ? { data: null } : await createAdminClient().from("moderator_permissions").select("can_broadcast").eq("member_id", profile.id).maybeSingle();
+  const canSend = isAdmin || perm?.can_broadcast === true;
   // Lectura con la clave del servidor (el historial es solo de admins en la base): la página ya exigió admin o moderadora.
   const admin = createAdminClient();
   const [{ data: settings }, { data: messages }, { data: runs }, { count: devices }, log, members] = await Promise.all([
@@ -34,7 +36,7 @@ export default async function NotificationsPanel({ searchParams }: { searchParam
     admin.from("cron_runs").select("id, job, ran_at, ok, planned, sent, detail").order("ran_at", { ascending: false }).limit(8),
     admin.from("push_subscriptions").select("id", { count: "exact", head: true }),
     isAdmin ? admin.from("notification_log").select("id, kind, member_id, title, body, created_at").order("created_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
-    isAdmin ? getMembers() : Promise.resolve(null),
+    canSend ? getMembers() : Promise.resolve(null),
   ]);
   const stored = new Map(((settings ?? []) as StoredSetting[]).map((s) => [s.key, s]));
   const quiet = quietHours(stored);
@@ -65,7 +67,7 @@ export default async function NotificationsPanel({ searchParams }: { searchParam
       </div>
 
       <nav aria-label="Secciones" className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-        {[{ key: undefined, label: "Todas", emoji: "" }, ...SECTIONS].map((s) => (
+        {[{ key: undefined, label: "Todas", emoji: "" }, ...SECTIONS.filter((s) => isAdmin || s.key !== "admin")].map((s) => (
           <Link key={s.key ?? "todas"} href={s.key ? `/admin/notificaciones?seccion=${s.key}` : "/admin/notificaciones"} scroll={false}
             className={cn("inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-semibold", section === s.key ? "bg-graphite text-cream" : "bg-white/70 text-graphite/70")}>
             {s.emoji && <span className="mr-1">{s.emoji}</span>}{s.label}
@@ -73,7 +75,8 @@ export default async function NotificationsPanel({ searchParams }: { searchParam
         ))}
       </nav>
 
-      {SECTIONS.filter((s) => !section || s.key === section).map((s) => (
+      {/* Las moderadoras no ven las notificaciones de administración (solicitudes, contraseñas). */}
+      {SECTIONS.filter((s) => (!section || s.key === section) && (isAdmin || s.key !== "admin")).map((s) => (
         <section key={s.key} className="mb-6">
           <h2 className="mb-2 px-1 text-xs font-bold tracking-[0.14em] text-graphite/50 uppercase">{s.emoji} {s.label}</h2>
           <ul className="flex flex-col gap-2">
@@ -128,10 +131,18 @@ export default async function NotificationsPanel({ searchParams }: { searchParam
         {isAdmin && <div className="mt-4"><RunRemindersButton /></div>}
       </Card>
 
-      {isAdmin && members && (
+      {canSend && members && (
         <>
           <h2 className="mb-2 font-display text-xl">Enviar ahora</h2>
           <Card className="mb-8"><BroadcastForm members={members.members.filter((m) => m.status === "active").map((m) => ({ id: m.id, name: displayName(m) }))} /></Card>
+        </>
+      )}
+      {!canSend && (
+        <p className="mb-8 rounded-2xl bg-white/60 p-4 text-sm text-graphite/60">“Enviar ahora” está disponible si una admin te da el permiso.</p>
+      )}
+
+      {isAdmin && members && (
+        <>
 
           <h2 className="mb-2 font-display text-xl">Historial</h2>
           {(log.data ?? []).length === 0 ? (

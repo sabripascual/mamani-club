@@ -27,6 +27,8 @@ export default async function NotificationDetail({ params }: { params: Promise<{
   const def = catalogByKey.get(key);
   if (!def) notFound();
   const { profile } = await requireModerator();
+  // Las notificaciones de administración no las ven las moderadoras.
+  if (def.section === "admin" && profile.role !== "admin") notFound();
   const locked = def.adminOnly && profile.role !== "admin";
   const admin = createAdminClient();
   const [{ data: stored }, { data: messages }] = await Promise.all([

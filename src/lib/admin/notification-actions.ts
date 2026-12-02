@@ -89,15 +89,20 @@ export async function deleteMessage(id: string): Promise<NResult> {
 
 /** Envío manual inmediato a todas o a algunas integrantes activas. */
 export async function broadcast(title: string, body: string, recipients: string[] | "all", url: string): Promise<NResult> {
-  await requireAdmin();
+  await requireModerator();
   if (!pushConfigured()) return { ok: false, error: "Faltan las claves de notificaciones en Vercel." };
   if (!title.trim() || !body.trim()) return { ok: false, error: "Completá título y texto" };
   const supabase = await createClient();
+  // Admins siempre; moderadoras, solo si una admin les dio el permiso.
+  const { data: allowed } = await supabase.rpc("can_broadcast");
+  if (allowed !== true) return { ok: false, error: "No tenés permiso para enviar notificaciones. Pedíselo a una admin." };
   const { data: active } = await supabase.from("profiles").select("id").eq("status", "active");
   const ids = (active ?? []).map((a) => a.id as string).filter((id) => recipients === "all" || recipients.includes(id));
   if (ids.length === 0) return { ok: false, error: "Elegí al menos una destinataria" };
   const safeUrl = url.startsWith("/") ? url : "/";
   const sent = await sendBroadcast(ids, title.trim().slice(0, 80), body.trim().slice(0, 200), safeUrl);
+  // Queda en la auditoría quién mandó qué.
+  await supabase.rpc("log_broadcast", { p_title: title.trim(), p_body: body.trim(), p_recipients: ids.length, p_sent: sent });
   refresh();
   return { ok: true, sent };
 }
@@ -123,3 +128,14 @@ export async function runDebtRemindersNow(): Promise<NResult & { planned?: numbe
     return { ok: false, error: `No se pudo correr: ${detail}` };
   }
 }
+
+/** La admin le da (o quita) a una moderadora el permiso de "Enviar ahora". Queda auditado. */
+export async function setBroadcastPermission(memberId: string, allowed: boolean): Promise<NResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_moderator_permission", { p_member: memberId, p_can_broadcast: allowed });
+  if (error) return { ok: false, error: error.message.includes("admin_set_moderator_permission") ? "Falta correr la migración 0026 en Supabase." : error.message };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
