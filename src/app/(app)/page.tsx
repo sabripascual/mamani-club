@@ -90,31 +90,34 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
       <InstallHint />
 
-      {/* Panorama: lo que debo y lo que me deben (🐀 debo más · 🤑 me deben más · 😐 empatada). */}
+      {/* Cómo venís: 😎 todo en 0 · 🐀 debo más · 🤑 me deben más · 😐 parejo. */}
       <Link href="/gastos/balances" className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} block rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5 transition hover:bg-white`}>
-        <div className="mb-2 flex items-center justify-between px-1">
-          <p className="font-display text-lg font-semibold">
-            Panorama{" "}
-            {(() => {
-              const d = (mine?.i_owe_cents ?? 0) - (mine?.owed_to_me_cents ?? 0);
-              return d > 0
-                ? <span role="img" aria-label="debés más de lo que te deben">🐀</span>
-                : d < 0 ? <span role="img" aria-label="te deben más de lo que debés">🤑</span>
-                : <span role="img" aria-label="estás empatada">😐</span>;
-            })()}
-          </p>
-          <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></span>
-        </div>
+        {(() => {
+          const owe = mine?.i_owe_cents ?? 0, owed = mine?.owed_to_me_cents ?? 0;
+          const [emoji, text, label] = owe === 0 && owed === 0 ? ["😎", "Clean, mamita.", "sin deudas"]
+            : owe > owed ? ["🐀", "Perfilando a Roedor", "debés más de lo que te deben"]
+            : owed > owe ? ["🤑", "Empezá a cobrarles", "te deben más de lo que debés"]
+            : ["😐", "Ni fu, ni fa. Parejo.", "empatada"];
+          return (
+            <div className="mb-2.5 px-1">
+              <p className="text-xs font-semibold tracking-[0.14em] text-graphite/50 uppercase">Cómo venís</p>
+              <p className="mt-0.5 font-display text-lg leading-snug font-semibold break-words">
+                <span role="img" aria-label={label} className="mr-1.5">{emoji}</span>{text}
+              </p>
+            </div>
+          );
+        })()}
         <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-rose/20 p-3">
+          <div className="min-w-0 rounded-2xl bg-rose/20 p-3">
             <p className="text-sm text-graphite/65">Debés</p>
-            <p className="font-display text-2xl font-semibold tabular-nums">{formatMoney(mine?.i_owe_cents ?? 0)}</p>
+            <p className="font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl">{formatMoney(mine?.i_owe_cents ?? 0, "ARS", { round: true })}</p>
           </div>
-          <div className="rounded-2xl bg-powder/60 p-3">
+          <div className="min-w-0 rounded-2xl bg-powder/60 p-3">
             <p className="text-sm text-graphite/65">Te deben</p>
-            <p className="font-display text-2xl font-semibold tabular-nums">{formatMoney(mine?.owed_to_me_cents ?? 0)}</p>
+            <p className="font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl">{formatMoney(mine?.owed_to_me_cents ?? 0, "ARS", { round: true })}</p>
           </div>
         </div>
+        <p className="mt-2 flex items-center justify-end gap-0.5 px-1 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></p>
       </Link>
 
       {pendingEvents.length > 0 && (
