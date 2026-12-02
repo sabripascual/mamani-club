@@ -6,9 +6,8 @@ import { getMemberMovements } from "@/lib/expenses/queries";
 import { formatDay, formatMonth, monthKey } from "@/lib/dates";
 import { formatMoney } from "@/lib/money/format";
 import { PageHeader } from "@/components/ui/page-header";
-import { ActionCard } from "@/components/ui/action-card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { GastosTabs } from "@/components/expenses/gastos-tabs";
+import { CuentasTabs } from "@/components/expenses/gastos-tabs";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tu historial · MAMANÍ CLUB" };
@@ -58,8 +57,7 @@ export default async function HistorialPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader eyebrow="Gastos" title="Cuentas" />
-      <ActionCard href="/gastos/nuevo" className="mb-6" title="Nueva juntada" subtitle="Creá la juntada y cargá el primer gasto" />
-      <GastosTabs />
+      <CuentasTabs />
       <nav aria-label="Filtrar" className="-mx-5 mb-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
         {FILTERS.map((f) => (
           <Link key={f.key} href={f.key ? `/gastos/historial?filtro=${f.key}` : "/gastos/historial"} scroll={false}
