@@ -14,7 +14,6 @@ import { loadDataset, parseYearMonth, type PeriodParams } from "@/lib/stats/load
 import { formatMoney } from "@/lib/money/format";
 import { todayAR } from "@/lib/dates";
 import { displayName } from "@/lib/utils";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Wordmark } from "@/components/brand";
 import { Avatar } from "@/components/ui/avatar";
@@ -91,22 +90,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
       <InstallHint />
 
-      <div className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} grid grid-cols-2 gap-3`}>
-        <Link href="/gastos/balances">
-          <Card className="h-full bg-rose/20 transition hover:bg-rose/30">
+      {/* Mis cuentas: lo que debo y lo que me deben, con un solo acceso al detalle. */}
+      <Link href="/gastos/balances" className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} block rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5 transition hover:bg-white`}>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <p className="font-display text-lg font-semibold">Tus cuentas</p>
+          <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-rose/20 p-3">
             <p className="text-sm text-graphite/65">Debés</p>
             <p className="font-display text-2xl font-semibold tabular-nums">{formatMoney(mine?.i_owe_cents ?? 0)}</p>
-            <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-3.5" /></p>
-          </Card>
-        </Link>
-        <Link href="/gastos/balances">
-          <Card className="h-full bg-powder/45 transition hover:bg-powder/60">
+          </div>
+          <div className="rounded-2xl bg-powder/60 p-3">
             <p className="text-sm text-graphite/65">Te deben</p>
             <p className="font-display text-2xl font-semibold tabular-nums">{formatMoney(mine?.owed_to_me_cents ?? 0)}</p>
-            <p className="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-3.5" /></p>
-          </Card>
-        </Link>
-      </div>
+          </div>
+        </div>
+      </Link>
 
       {pendingEvents.length > 0 && (
         <Link href="/calendario?vista=sin-responder" className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-white/80 p-4 ring-1 ring-graphite/5 transition hover:bg-white">
