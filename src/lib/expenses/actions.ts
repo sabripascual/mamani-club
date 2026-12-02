@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { parseMoney } from "@/lib/money/format";
-import { notifyAddedToJuntada, notifyGastoLoaded, notifyGuestPaid, notifyJuntadaCreated, notifyLoadFinished, notifyPaid } from "@/lib/push/expense-alerts";
+import { notifyAddedToJuntada, notifyPairSettled, notifyGastoLoaded, notifyGuestPaid, notifyJuntadaCreated, notifyLoadFinished, notifyPaid } from "@/lib/push/expense-alerts";
 
 export type FormState = { error?: string; fields?: Partial<Record<string, string>> };
 export type ActionResult = { ok: boolean; error?: string };
@@ -277,6 +277,34 @@ export async function leaveJuntada(juntadaId: string, memberId: string): Promise
 // ---------------------------------------------------------------------------
 // Transferencias
 // ---------------------------------------------------------------------------
+
+/**
+ * "Pagado" del neto entre dos (Transferencias sugeridas): salda en cada juntada todas las
+ * deudas entre las dos, en las dos direcciones. `key` = huella de lo que se vio en pantalla.
+ */
+export async function settlePair(a: string, b: string, currency: string, key: string, net: number, alias?: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.rpc("settle_pair", { p_a: a, p_b: b, p_currency: currency, p_key: key, p_alias: alias ?? null });
+  if (error) return { ok: false, error: error.message };
+  if (user) after(() => notifyPairSettled({ a, b, actorId: user.id, currency, net, mode: "paid" }).catch(() => {}));
+  revalidatePath("/gastos", "layout");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** "Listo" con neto $0: cuando confirman las dos, quedan a mano en cada juntada. */
+export async function confirmPairOffset(other: string, currency: string, key: string): Promise<ActionResult & { done?: boolean }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data, error } = await supabase.rpc("confirm_pair_offset", { p_other: other, p_currency: currency, p_key: key });
+  if (error) return { ok: false, error: error.message };
+  const done = data === "done";
+  if (user) after(() => notifyPairSettled({ a: user.id, b: other, actorId: user.id, currency, net: 0, mode: done ? "offset_done" : "offset_waiting" }).catch(() => {}));
+  revalidatePath("/gastos", "layout");
+  revalidatePath("/");
+  return { ok: true, done };
+}
 export async function settleTransfer(juntadaId: string, from: string, to: string, amountCents: number, alias?: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
