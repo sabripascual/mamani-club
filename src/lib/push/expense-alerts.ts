@@ -237,3 +237,30 @@ export async function notifyAddedToJuntada(juntadaId: string, memberIds: string[
   }));
 }
 
+/**
+ * Saldaron entre dos (Transferencias sugeridas). "paid": se pagó el neto → a la otra (o a
+ * las dos si lo marcó una admin). "offset_waiting": una confirmó la compensación → a la
+ * otra, para que confirme. "offset_done": quedaron a mano → a la otra.
+ */
+export async function notifyPairSettled(p: { a: string; b: string; actorId: string; currency: string; net: number; mode: "paid" | "offset_waiting" | "offset_done" }) {
+  if (!pushConfigured()) return;
+  if (!(await notificationEnabled(p.mode === "paid" ? "te_pagaron" : "pago_confirmado"))) return;
+  const admin = createAdminClient();
+  const targets = [p.a, p.b].filter((m) => m !== p.actorId);
+  if (targets.length === 0) return;
+  const [{ data: subs }, actor] = await Promise.all([
+    admin.from("push_subscriptions").select("id, member_id, endpoint, p256dh, auth").in("member_id", targets),
+    nameOf(admin, p.actorId),
+  ]);
+  const money = formatMoney(p.net, p.currency);
+  const msg = p.mode === "paid"
+    ? { title: "¡Saldaron sus cuentas! 🤑", body: `${actor} marcó como pagado el neto de ${money}. Quedaron a mano en todas las juntadas.` }
+    : p.mode === "offset_waiting"
+      ? { title: "Se compensaron sus deudas 🤝", body: `${actor} confirmó que quedan a mano. Falta que vos marques Listo en Balances.` }
+      : { title: "¡Quedaron a mano! 🎉", body: `${actor} confirmó la compensación: ya no se deben nada.` };
+  await Promise.all(targets.map((m) => {
+    const s = ((subs ?? []) as Sub[]).filter((x) => x.member_id === m);
+    return s.length ? sendToMember(m, { ...msg, url: "/gastos/balances", tag: `par-${[p.a, p.b].sort().join("-").slice(0, 20)}` }, s) : 0;
+  }));
+}
+
