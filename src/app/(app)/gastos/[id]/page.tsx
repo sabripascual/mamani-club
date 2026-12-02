@@ -77,7 +77,7 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Link href="/gastos" className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-graphite/60 hover:text-graphite">
-        <ArrowLeft className="size-4" /> Juntadas
+        <ArrowLeft className="size-4" /> Cuentas
       </Link>
       {aviso && <div className="mb-4"><Alert>{aviso}</Alert></div>}
       {!active && <div className="mb-4"><Alert>Esta juntada fue anulada{j.void_reason ? `: ${j.void_reason}` : ""}. No cuenta en los saldos.</Alert></div>}
