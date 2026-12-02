@@ -90,10 +90,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
       <InstallHint />
 
-      {/* Mis cuentas: lo que debo y lo que me deben, con un solo acceso al detalle. */}
+      {/* Panorama: lo que debo y lo que me deben (🐀 debo más · 🤑 me deben más · 😐 empatada). */}
       <Link href="/gastos/balances" className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} block rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5 transition hover:bg-white`}>
         <div className="mb-2 flex items-center justify-between px-1">
-          <p className="font-display text-lg font-semibold">Tus cuentas</p>
+          <p className="font-display text-lg font-semibold">
+            Panorama{" "}
+            {(() => {
+              const d = (mine?.i_owe_cents ?? 0) - (mine?.owed_to_me_cents ?? 0);
+              return d > 0
+                ? <span role="img" aria-label="debés más de lo que te deben">🐀</span>
+                : d < 0 ? <span role="img" aria-label="te deben más de lo que debés">🤑</span>
+                : <span role="img" aria-label="estás empatada">😐</span>;
+            })()}
+          </p>
           <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></span>
         </div>
         <div className="grid grid-cols-2 gap-2">
