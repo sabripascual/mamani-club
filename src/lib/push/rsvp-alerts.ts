@@ -50,17 +50,19 @@ export async function runRsvpReminders(now = new Date(), config?: RsvpConfig) {
   for (const s of (subs ?? []) as Sub[]) byMember.set(s.member_id, [...(byMember.get(s.member_id) ?? []), s]);
   const today = AR.format(now);
   let sent = 0;
+  let attempted = 0;
   for (const p of plan) {
     const mine = byMember.get(p.member_id);
-    if (!mine?.length) continue;
+    if (!mine?.length) continue; // sin notificaciones activadas: no cuenta
     // Uno por día por evento e integrante (índice único): si el cron corre dos veces, no duplica.
     const { data: row, error } = await admin.from("notification_log")
       .insert({ kind: "rsvp_reminder", member_id: p.member_id, ref_id: p.ref_id, step: p.step, sent_on: today, title: p.title, body: p.body })
       .select("id").single();
-    if (error || !row) continue;
+    if (error || !row) continue; // ya se mandó hoy
+    attempted++;
     const n = await sendToMember(p.member_id, { title: p.title, body: p.body, url: p.url, tag: p.tag }, mine);
     if (n === 0) await admin.from("notification_log").delete().eq("id", row.id);
     else { await admin.from("notification_log").update({ devices: n }).eq("id", row.id); sent++; }
   }
-  return { planned: plan.length, sent };
+  return { planned: attempted, sent };
 }

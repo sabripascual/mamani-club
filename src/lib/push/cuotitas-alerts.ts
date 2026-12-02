@@ -95,15 +95,17 @@ export async function runCuotitaReminders(today = AR.format(new Date()), only?: 
   const plan = planCuotitaReminders(today, due, (m) => activeSet.has(m) && (subs.get(m)?.length ?? 0) > 0, (c) => formatMoney(c))
     .filter((p) => !only || only.includes(p.kind));
   let sent = 0;
+  let attempted = 0;
   for (const p of plan) {
     // Una vez por día (índice único del registro): si el cron corre dos veces, no duplica.
     const { data: row, error: e } = await admin.from("notification_log")
       .insert({ kind: p.kind, member_id: p.member_id, ref_id: p.ref_id, step: 1, sent_on: today, title: p.title, body: p.body })
       .select("id").single();
-    if (e || !row) continue;
+    if (e || !row) continue; // ya se mandó hoy
+    attempted++;
     const n = await sendToMember(p.member_id, { title: p.title, body: p.body, url: p.url, tag: p.tag }, subs.get(p.member_id) ?? []);
     if (n === 0) await admin.from("notification_log").delete().eq("id", row.id);
     else { await admin.from("notification_log").update({ devices: n }).eq("id", row.id); sent++; }
   }
-  return { planned: plan.length, sent };
+  return { planned: attempted, sent };
 }

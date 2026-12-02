@@ -12,8 +12,10 @@ type Sub = { id: string; member_id: string; endpoint: string; p256dh: string; au
 const pickRandom = (msgs: Msg[]) => (msgs.length ? msgs[Math.floor(Math.random() * msgs.length)] : undefined);
 
 /** Reserva cada envío (único por día) y lo manda; si no llegó a ningún dispositivo, lo libera. */
-async function deliver(plan: Planned[], today: string) {
-  if (plan.length === 0) return 0;
+/** `attempted`: los que no se habían mandado hoy (los demás ya estaban). */
+async function deliverCounted(plan: Planned[], today: string) {
+  let attempted = 0;
+  if (plan.length === 0) return { attempted, sent: 0 };
   const admin = createAdminClient();
   const ids = [...new Set(plan.map((p) => p.member_id))];
   const { data: subs } = await admin.from("push_subscriptions").select("id, member_id, endpoint, p256dh, auth").in("member_id", ids);
@@ -26,12 +28,13 @@ async function deliver(plan: Planned[], today: string) {
     const { data: row, error } = await admin.from("notification_log")
       .insert({ kind: p.kind, member_id: p.member_id, ref_id: p.ref_id || null, step: 1, sent_on: today, title: p.title, body: p.body })
       .select("id").single();
-    if (error || !row) continue;
+    if (error || !row) continue; // ya se mandó hoy
+    attempted++;
     const n = await sendToMember(p.member_id, { title: p.title, body: p.body, url: p.url, tag: p.tag }, mine);
     if (n === 0) await admin.from("notification_log").delete().eq("id", row.id);
     else { await admin.from("notification_log").update({ devices: n }).eq("id", row.id); sent++; }
   }
-  return sent;
+  return { attempted, sent };
 }
 
 async function eventInfos(fromDay: string, toDay: string) {
@@ -67,7 +70,8 @@ export async function runMorning(today = AR.format(new Date()), only?: MorningKi
     ...planWeekly(today, recipients, byKind("weekly"), pickRandom),
     ...planEventReminders(today, await eventInfos(today, today), "day"),
   ].filter((p) => !only || only.includes(p.kind as MorningKind));
-  return { planned: plan.length, sent: await deliver(plan, today) };
+  const { attempted, sent } = await deliverCounted(plan, today);
+  return { planned: attempted, sent };
 }
 
 /** 10:00 AR: recordatorio de los eventos de mañana. */
@@ -76,7 +80,8 @@ export async function runEventEve(today = AR.format(new Date())) {
   d.setUTCDate(d.getUTCDate() + 1);
   const tomorrow = d.toISOString().slice(0, 10);
   const plan = planEventReminders(today, await eventInfos(tomorrow, tomorrow), "eve");
-  return { planned: plan.length, sent: await deliver(plan, today) };
+  const { attempted, sent } = await deliverCounted(plan, today);
+  return { planned: attempted, sent };
 }
 
 /** Envío manual desde el panel de admin (referencia única por envío). */
@@ -84,7 +89,7 @@ export async function sendBroadcast(recipients: string[], title: string, body: s
   const ref = crypto.randomUUID();
   const today = AR.format(new Date());
   const plan: Planned[] = recipients.map((r) => ({ kind: "broadcast", member_id: r, ref_id: ref, title, body, url, tag: `aviso-${ref.slice(0, 8)}` }));
-  return deliver(plan, today);
+  return (await deliverCounted(plan, today)).sent;
 }
 
 const DAY = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long" });
@@ -109,5 +114,5 @@ export async function notifyNewEvent(eventId: string, creatorId: string) {
   const chosen = pickNoRepeat(msgs, last);
   if (chosen) await admin.from("notification_messages").update({ last_sent_at: new Date().toISOString() }).eq("id", chosen.id);
   const plan = planNewEvent({ id: e.id, title: e.title, when }, (people ?? []).map((p) => p.id as string), creatorId, () => chosen, msgs);
-  return deliver(plan, AR.format(new Date()));
+  return (await deliverCounted(plan, AR.format(new Date()))).sent;
 }
