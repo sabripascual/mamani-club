@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "@/lib/auth/types";
 import type { Metadata } from "next";
 import { LogOut } from "lucide-react";
 import { requireActiveMember } from "@/lib/auth/session";
@@ -51,7 +52,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <p className="text-sm text-graphite/60">@{profile.username}</p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-blush px-3 py-1 font-semibold">
-              {profile.role === "admin" ? "Admin" : "Integrante"}
+              {ROLE_LABEL[profile.role] ?? "Integrante"}
             </span>
             {profile.joined_at && (
               <span className="rounded-full bg-powder/50 px-3 py-1">
@@ -94,6 +95,17 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       <Link href="/perfil/editar" className="mt-3 flex h-12 items-center justify-center gap-2 rounded-full bg-graphite text-[15px] font-semibold text-cream transition active:scale-[0.98]">
         <Pencil className="size-4" /> Editar perfil
       </Link>
+
+      {profile.role === "moderator" && (
+        <Link href="/admin/notificaciones" className="mt-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-graphite p-4 text-cream transition hover:bg-graphite/90">
+          <ShieldCheck className="size-5 text-lime" />
+          <span className="flex-1">
+            <strong>Panel de moderadora</strong>
+            <span className="block text-sm text-cream/70">Notificaciones y categorías</span>
+          </span>
+          <ChevronRight className="size-5 text-cream/60" />
+        </Link>
+      )}
 
       {isAdmin && (
         <Link href="/admin/solicitudes" className="mt-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-graphite p-4 text-cream transition hover:bg-graphite/90">

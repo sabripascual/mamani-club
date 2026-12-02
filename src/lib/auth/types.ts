@@ -1,4 +1,8 @@
-export type MemberRole = "admin" | "member";
+export type MemberRole = "admin" | "moderator" | "member";
+
+/** Admin o moderadora: ven el panel (las moderadoras, solo notificaciones y categorías). */
+export const canModerate = (role: MemberRole) => role === "admin" || role === "moderator";
+export const ROLE_LABEL: Record<MemberRole, string> = { admin: "Admin", moderator: "Moderadora", member: "Integrante" };
 export type MemberStatus = "pending" | "active" | "inactive" | "rejected";
 
 export type Profile = {

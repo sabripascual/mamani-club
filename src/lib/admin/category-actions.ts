@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireModerator } from "@/lib/auth/session";
 
 export type CatResult = { ok: boolean; error?: string };
 
@@ -12,9 +12,9 @@ function friendly(msg: string) {
   return "No se pudo guardar.";
 }
 
-// Las policies de la tabla solo permiten escribir a admins; esto además corta antes.
+// Las policies de la tabla solo permiten escribir a admins y moderadoras; esto además corta antes.
 export async function addCategory(parentId: string | null, name: string, kind: "gasto" | "juntada" = "gasto", icon?: string): Promise<CatResult> {
-  await requireAdmin();
+  await requireModerator();
   const supabase = await createClient();
   const base = supabase.from("categories").select("sort_order").eq("kind", kind);
   const scoped = parentId ? base.eq("parent_id", parentId) : base.is("parent_id", null);
@@ -28,7 +28,7 @@ export async function addCategory(parentId: string | null, name: string, kind: "
 }
 
 export async function renameCategory(id: string, name: string): Promise<CatResult> {
-  await requireAdmin();
+  await requireModerator();
   const supabase = await createClient();
   const { error } = await supabase.from("categories").update({ name: name.trim() }).eq("id", id);
   if (error) return { ok: false, error: friendly(error.message) };
@@ -38,7 +38,7 @@ export async function renameCategory(id: string, name: string): Promise<CatResul
 
 /** Archivar oculta la categoría para juntadas nuevas; las existentes la conservan. */
 export async function setCategoryArchived(id: string, archived: boolean): Promise<CatResult> {
-  await requireAdmin();
+  await requireModerator();
   const supabase = await createClient();
   const { error } = await supabase.from("categories").update({ archived }).eq("id", id);
   if (error) return { ok: false, error: friendly(error.message) };
@@ -48,7 +48,7 @@ export async function setCategoryArchived(id: string, archived: boolean): Promis
 
 /** Borra una categoría/subcategoría que nunca se usó (si se usó, la base pide archivarla). */
 export async function deleteCategory(id: string): Promise<CatResult> {
-  await requireAdmin();
+  await requireModerator();
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_delete_category", { p_category_id: id });
   if (error) return { ok: false, error: error.message };

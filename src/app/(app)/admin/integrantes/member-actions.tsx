@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { KeyRound, ShieldCheck, ShieldOff, UserMinus, UserPlus, Copy } from "lucide-react";
+import { KeyRound, UserMinus, UserPlus, Copy } from "lucide-react";
 import { resetMemberPassword, setMemberRole, setMemberStatus, type AdminResult } from "@/lib/admin/actions";
-import type { MemberRole, MemberStatus } from "@/lib/auth/types";
+import { ROLE_LABEL, type MemberRole, type MemberStatus } from "@/lib/auth/types";
+import { cn } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 
 type M = { id: string; role: MemberRole; status: MemberStatus; name: string };
@@ -29,17 +30,22 @@ export function MemberActions({ member, isMe }: { member: M; isMe: boolean }) {
 
   return (
     <div className="mt-4 flex flex-col gap-3">
+      {member.status === "active" && (
+        <div role="radiogroup" aria-label={`Rol de ${member.name}`} className="grid grid-cols-3 rounded-full bg-graphite/5 p-1">
+          {(["member", "moderator", "admin"] as MemberRole[]).map((r) => {
+            const on = member.role === r;
+            return (
+              <button key={r} type="button" role="radio" aria-checked={on} disabled={pending || on}
+                onClick={() => run(() => setMemberRole(member.id, r), `¿Cambiar a ${member.name} a ${ROLE_LABEL[r]}?${r === "moderator" ? "\nVa a poder editar notificaciones y categorías." : ""}`)}
+                className={cn("h-9 rounded-full text-xs font-semibold transition disabled:cursor-default",
+                  on ? (r === "moderator" ? "bg-lime text-graphite ring-2 ring-rose" : "bg-white text-graphite shadow-sm") : "text-graphite/55 hover:text-graphite")}>
+                {ROLE_LABEL[r]}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        {member.status === "active" && member.role === "member" && (
-          <button className={btn} disabled={pending} onClick={() => run(() => setMemberRole(member.id, "admin"), `¿Hacer admin a ${member.name}?`)}>
-            <ShieldCheck className="size-4" /> Hacer admin
-          </button>
-        )}
-        {member.role === "admin" && (
-          <button className={btn} disabled={pending} onClick={() => run(() => setMemberRole(member.id, "member"), `¿Quitarle el rol de admin a ${member.name}?`)}>
-            <ShieldOff className="size-4" /> Quitar admin
-          </button>
-        )}
         {member.status === "active" && !isMe && (
           <button
             className={btn}

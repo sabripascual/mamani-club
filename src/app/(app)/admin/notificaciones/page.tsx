@@ -1,120 +1,156 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { requireModerator } from "@/lib/auth/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getMembers } from "@/lib/expenses/queries";
 import { displayName } from "@/lib/utils";
+import { CATALOG, SECTIONS, resolveSetting, whenLabel, type SectionKey, type StoredSetting } from "@/lib/notifications/catalog";
+import { quietHours } from "@/lib/notifications/settings";
 import { Card } from "@/components/ui/card";
-import { BroadcastForm, MessagePool, RunRemindersButton } from "./panel-client";
+import { cn } from "@/lib/utils";
+import { BroadcastForm, QuietForm, RunRemindersButton, SettingToggle } from "./panel-client";
 
 export const metadata: Metadata = { title: "Notificaciones · MAMANÍ CLUB" };
+export const dynamic = "force-dynamic";
 
-const KIND_LABEL: Record<string, string> = {
-  debtor: "Deuda", creditor: "Cobro", test: "Prueba", event: "Evento", birthday: "Cumpleaños",
-  birthday_week: "Cumple en 7 días", weekly: "Frase semanal", broadcast: "Envío manual",
-  event_new: "Evento nuevo", guest_debt: "Deuda de invitada", cuotita: "Cuotita", cuotita_cobro: "Cobro de cuotitas", rsvp_reminder: "Confirmar evento",
-};
 const fmt = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" });
+const JOB_LABEL: Record<string, string> = {
+  reloj: "Reloj (cada 30 min)", diario: "Respaldo 10:00", manana: "Respaldo 8:00", recordatorios: "Respaldo GitHub", manual: "Manual",
+};
+const SECTION_TONE: Record<SectionKey, string> = {
+  gastos: "bg-graphite/5", deudas: "bg-blush", cuotitas: "bg-powder", calendario: "bg-lime/50", cumples: "bg-rose/15", recuerdos: "bg-blush", admin: "bg-graphite/5",
+};
 
-export default async function NotificationsPanel() {
-  const supabase = await createClient();
-  const [{ data: messages }, { data: log }, { members, byId }, { count: devices }, { data: runs }] = await Promise.all([
-    supabase.from("notification_messages").select("id, kind, title, body, active").order("created_at"),
-    supabase.from("notification_log").select("id, kind, member_id, title, body, devices, created_at").order("created_at", { ascending: false }).limit(60),
-    getMembers(),
-    supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
-    supabase.from("cron_runs").select("id, job, ran_at, ok, planned, sent, detail").order("ran_at", { ascending: false }).limit(8),
+export default async function NotificationsPanel({ searchParams }: { searchParams: Promise<{ seccion?: string }> }) {
+  const { seccion } = await searchParams;
+  const { profile } = await requireModerator();
+  const isAdmin = profile.role === "admin";
+  // Lectura con la clave del servidor (el historial es solo de admins en la base): la página ya exigió admin o moderadora.
+  const admin = createAdminClient();
+  const [{ data: settings }, { data: messages }, { data: runs }, { count: devices }, log, members] = await Promise.all([
+    admin.from("notification_settings").select("key, enabled, send_time, params"),
+    admin.from("notification_messages").select("kind, active"),
+    admin.from("cron_runs").select("id, job, ran_at, ok, planned, sent, detail").order("ran_at", { ascending: false }).limit(8),
+    admin.from("push_subscriptions").select("id", { count: "exact", head: true }),
+    isAdmin ? admin.from("notification_log").select("id, kind, member_id, title, body, created_at").order("created_at", { ascending: false }).limit(40) : Promise.resolve({ data: [] }),
+    isAdmin ? getMembers() : Promise.resolve(null),
   ]);
-  // ¿Corrió el aviso de las 10:00 en las últimas 26 horas?
-  const lastDaily = (runs ?? []).find((r) => r.job === "diario" && r.ok);
-  const dailyStale = !lastDaily || Date.now() - new Date(lastDaily.ran_at).getTime() > 26 * 3_600_000;
-  const lastFailure = (runs ?? []).find((r) => !r.ok);
-  const by = (k: string) => (messages ?? []).filter((m) => m.kind === k);
+  const stored = new Map(((settings ?? []) as StoredSetting[]).map((s) => [s.key, s]));
+  const quiet = quietHours(stored);
+  const count = (kind: string) => (messages ?? []).filter((m) => m.kind === kind && m.active).length;
+
+  // ¿Anda el reloj? Late cada 30 minutos.
+  const lastTick = stored.get("reloj")?.params?.ultimo as string | undefined;
+  const minutesAgo = lastTick ? Math.round((Date.now() - new Date(lastTick).getTime()) / 60_000) : null;
+  const clockOk = minutesAgo !== null && minutesAgo <= 75;
+  const section = SECTIONS.find((s) => s.key === seccion)?.key;
 
   return (
     <>
       <h1 className="mb-1 font-display text-[1.8rem] font-semibold">Notificaciones</h1>
-      <p className="mb-6 text-sm text-graphite/60">
-        Mensajes que manda la app solos y envíos manuales. Solo llegan a quienes activaron las notificaciones en su perfil
-        (hoy hay {devices ?? 0} {devices === 1 ? "dispositivo" : "dispositivos"}).
+      <p className="mb-5 text-sm text-graphite/60">
+        Todo lo que manda la app, por sección. Tocá una para cambiar su hora, sus reglas o sus frases. Hoy hay {devices ?? 0} {devices === 1 ? "dispositivo" : "dispositivos"} con notificaciones.
       </p>
 
-      <h2 className="mb-2 font-display text-xl">Avisos automáticos</h2>
-      <Card className="mb-8">
-        {dailyStale ? (
-          <div className="mb-4 rounded-2xl bg-rose/20 p-3 text-sm">
-            <p className="font-semibold">Los recordatorios de las 10:00 no corrieron en el último día.</p>
-            <p className="mt-1 text-graphite/70">
-              {lastFailure?.detail ?? "Revisá en Vercel que la variable CRON_SECRET esté cargada y que el último deploy esté en producción."}
-            </p>
-          </div>
+      <div className={cn("mb-6 rounded-2xl p-3 text-sm", clockOk ? "bg-lime/50" : "bg-rose/20")}>
+        {clockOk ? (
+          <p>✓ El reloj está andando <span className="text-graphite/60">(última vuelta hace {minutesAgo} min)</span>.</p>
         ) : (
-          <p className="mb-4 rounded-2xl bg-lime/50 p-3 text-sm">✓ Los recordatorios de las 10:00 están corriendo.</p>
+          <>
+            <p className="font-semibold">{minutesAgo === null ? "El reloj todavía no dio ninguna vuelta." : `El reloj no anda hace ${Math.round(minutesAgo / 60)} h.`}</p>
+            <p className="mt-1 text-graphite/70">Revisá el cron de Supabase (Integrations → Cron). Mientras tanto salen por los respaldos de Vercel (8:00 y 10:00).</p>
+          </>
         )}
-        <ul className="mb-4 flex flex-col gap-1.5 text-sm">
+      </div>
+
+      <nav aria-label="Secciones" className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        {[{ key: undefined, label: "Todas", emoji: "" }, ...SECTIONS].map((s) => (
+          <Link key={s.key ?? "todas"} href={s.key ? `/admin/notificaciones?seccion=${s.key}` : "/admin/notificaciones"} scroll={false}
+            className={cn("inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-semibold", section === s.key ? "bg-graphite text-cream" : "bg-white/70 text-graphite/70")}>
+            {s.emoji && <span className="mr-1">{s.emoji}</span>}{s.label}
+          </Link>
+        ))}
+      </nav>
+
+      {SECTIONS.filter((s) => !section || s.key === section).map((s) => (
+        <section key={s.key} className="mb-6">
+          <h2 className="mb-2 px-1 text-xs font-bold tracking-[0.14em] text-graphite/50 uppercase">{s.emoji} {s.label}</h2>
+          <ul className="flex flex-col gap-2">
+            {CATALOG.filter((d) => d.section === s.key).map((d) => {
+              const st = resolveSetting(d, stored.get(d.key));
+              const n = d.messages ? count(d.messages.kind) : 0;
+              const locked = d.adminOnly && !isAdmin;
+              return (
+                <li key={d.key} className={cn("flex items-center gap-3 rounded-2xl bg-white p-3", !st.enabled && "opacity-60")}>
+                  <Link href={`/admin/notificaciones/${d.key}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-lg", SECTION_TONE[s.key])}>{d.emoji}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{d.title}</span>
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", d.trigger === "scheduled" ? "bg-lime ring-1 ring-rose" : "bg-graphite/5 text-graphite/60")}>
+                          {d.trigger === "scheduled" ? "⏰ " : "⚡ "}{whenLabel(d, st)}
+                        </span>
+                        {d.messages && (
+                          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", d.messages.mode === "random" ? "bg-blush text-rose-dark" : "bg-sky-100 text-sky-800")}>
+                            {d.messages.mode === "random" ? `🎲 ${n} ${n === 1 ? "frase" : "frases"}` : `${n} en orden`}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </Link>
+                  {!locked && <SettingToggle settingKey={d.key} enabled={st.enabled} time={st.time} params={st.params} label={`Activar ${d.title}`} />}
+                  <ChevronRight className="size-4 shrink-0 text-graphite/30" />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      <h2 className="mt-8 mb-2 font-display text-xl">No molestar</h2>
+      <Card className="mb-8"><QuietForm enabled={quiet.enabled} desde={quiet.desde} hasta={quiet.hasta} /></Card>
+
+      <h2 className="mb-2 font-display text-xl">Últimas corridas</h2>
+      <Card className="mb-8">
+        <ul className="flex flex-col gap-1.5 text-sm">
           {(runs ?? []).length === 0 && <li className="text-graphite/55">Todavía no hay corridas registradas.</li>}
           {(runs ?? []).map((r) => (
             <li key={r.id} className="flex items-start justify-between gap-3">
               <span className="min-w-0">
-                <span className="font-semibold">{r.job === "diario" ? "10:00 · deudas y eventos" : r.job === "manana" ? "8:00 · cumples y frases" : r.job === "recordatorios" ? "Cada hora · confirmar eventos" : "Manual"}</span>
-                <span className="block text-xs text-graphite/55">{fmt.format(new Date(r.ran_at))}{r.detail ? ` · ${r.detail}` : ""}</span>
+                <span className="font-semibold">{JOB_LABEL[r.job as string] ?? r.job}</span>
+                <span className="block text-xs break-words text-graphite/55">{fmt.format(new Date(r.ran_at))}{r.detail ? ` · ${r.detail}` : ""}</span>
               </span>
-              <span className={r.ok ? "shrink-0 text-graphite/70" : "shrink-0 font-semibold text-rose-dark"}>{r.ok ? `${r.sent}/${r.planned} enviados` : "Falló"}</span>
+              <span className={r.ok ? "shrink-0 text-graphite/70" : "shrink-0 font-semibold text-rose-dark"}>{r.ok ? `${r.sent}/${r.planned}` : "Falló"}</span>
             </li>
           ))}
         </ul>
-        <RunRemindersButton />
+        {isAdmin && <div className="mt-4"><RunRemindersButton /></div>}
       </Card>
 
-      <h2 className="mb-2 font-display text-xl">Enviar ahora</h2>
-      <Card className="mb-8"><BroadcastForm members={members.filter((m) => m.status === "active").map((m) => ({ id: m.id, name: displayName(m) }))} /></Card>
+      {isAdmin && members && (
+        <>
+          <h2 className="mb-2 font-display text-xl">Enviar ahora</h2>
+          <Card className="mb-8"><BroadcastForm members={members.members.filter((m) => m.status === "active").map((m) => ({ id: m.id, name: displayName(m) }))} /></Card>
 
-      <h2 className="mb-2 font-display text-xl">Frases de los lunes (8:00)</h2>
-      <Card className="mb-8">
-        <MessagePool kind="weekly" messages={by("weekly")} hint="Cada lunes se manda una al azar entre las activas. Pausá las que no quieras repetir."
-          placeholderTitle="Ej: ¡Arrancó la semana, perritas!" placeholderBody="Ej: ¿Qué hacemos el finde?" />
-      </Card>
-
-      <h2 className="mb-2 font-display text-xl">Evento nuevo</h2>
-      <Card className="mb-8">
-        <MessagePool kind="event_new" messages={by("event_new")} hint="Al crear un evento le llega a todo el grupo (menos a quien lo creó) una al azar. Usá {evento} para el nombre y {fecha} para el día y la hora."
-          placeholderTitle="Ej: Se armó la juntada reinas 🍸" placeholderBody="Ej: {evento} · {fecha}" />
-      </Card>
-
-      <h2 className="mb-2 font-display text-xl">Recordatorio para confirmar</h2>
-      <Card className="mb-8">
-        <MessagePool kind="rsvp_reminder" messages={by("rsvp_reminder")} hint="A quien no respondió un evento: 12 h después de creado y 21, 14, 7, 3, 1 días antes y el día (a las 10). Una al azar, sin repetir la anterior. Usá {evento} y {fecha}."
-          placeholderTitle="Ej: Vas o no vas, mamita?" placeholderBody="Ej: {evento} · {fecha}. Tocá para confirmar." />
-      </Card>
-
-      <h2 className="mb-2 font-display text-xl">Saludo del día del cumple (8:00)</h2>
-      <Card className="mb-8">
-        <MessagePool kind="birthday" messages={by("birthday")} hint="Se elige uno al azar. Usá {nombre} para el nombre de la cumpleañera. A ella le llega un saludo propio."
-          placeholderTitle="Ej: ¡Feliz cumple!" placeholderBody="Ej: {nombre} cumple años hoy, saluden a la perrita!" />
-      </Card>
-
-      <h2 className="mb-2 font-display text-xl">Aviso una semana antes del cumple</h2>
-      <Card className="mb-8">
-        <MessagePool kind="birthday_week" messages={by("birthday_week")} hint="Le llega a todas menos a la cumpleañera. Usá {nombre}."
-          placeholderTitle="Ej: ¡La semana que viene cumple años {nombre}!" placeholderBody="Ej: Vayan pensando el regalo 🎁" />
-      </Card>
-
-      <h2 className="mb-2 font-display text-xl">Historial</h2>
-      <p className="mb-3 text-xs text-graphite/55">Las deudas se avisan a las 10:00; cumpleaños, frases y eventos del día a las 8:00.</p>
-      {(log ?? []).length === 0 ? (
-        <p className="rounded-2xl bg-white/50 p-4 text-sm text-graphite/60">Todavía no se envió nada.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {(log ?? []).map((l) => (
-            <li key={l.id} className="rounded-2xl bg-white/60 p-3 text-sm">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p><span className="mr-2 rounded-full bg-blush px-2 py-0.5 text-[11px] font-semibold">{KIND_LABEL[l.kind as string] ?? l.kind}</span>
-                  <strong>{byId.get(l.member_id) ? displayName(byId.get(l.member_id)!) : "—"}</strong></p>
-                <time className="text-xs text-graphite/50">{fmt.format(new Date(l.created_at))}</time>
-              </div>
-              <p className="mt-1 font-semibold">{l.title}</p>
-              <p className="text-graphite/70">{l.body}</p>
-            </li>
-          ))}
-        </ul>
+          <h2 className="mb-2 font-display text-xl">Historial</h2>
+          {(log.data ?? []).length === 0 ? (
+            <p className="rounded-2xl bg-white/50 p-4 text-sm text-graphite/60">Todavía no se envió nada.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {(log.data ?? []).map((l) => (
+                <li key={l.id} className="rounded-2xl bg-white/60 p-3 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <strong>{members.byId.get(l.member_id) ? displayName(members.byId.get(l.member_id)!) : "—"}</strong>
+                    <time className="text-xs text-graphite/50">{fmt.format(new Date(l.created_at))}</time>
+                  </div>
+                  <p className="mt-1 font-semibold">{l.title}</p>
+                  <p className="text-graphite/70">{l.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </>
   );

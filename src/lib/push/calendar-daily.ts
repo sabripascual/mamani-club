@@ -1,4 +1,5 @@
 import "server-only";
+import { notificationEnabled } from "@/lib/notifications/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { displayName } from "@/lib/utils";
 import { pickNoRepeat, planBirthdays, planEventReminders, planNewEvent, planWeekly, type Msg, type Planned } from "./calendar-plan";
@@ -50,7 +51,9 @@ async function eventInfos(fromDay: string, toDay: string) {
 }
 
 /** 8:00 AR: cumpleaños (semana antes y día), frase de los lunes y eventos de hoy. */
-export async function runMorning(today = AR.format(new Date())) {
+export type MorningKind = "birthday_week" | "birthday" | "weekly" | "event";
+
+export async function runMorning(today = AR.format(new Date()), only?: MorningKind[]) {
   const admin = createAdminClient();
   const [{ data: people }, { data: messages }] = await Promise.all([
     admin.from("profiles").select("id, first_name, nickname, birth_date").eq("status", "active"),
@@ -63,7 +66,7 @@ export async function runMorning(today = AR.format(new Date())) {
     ...planBirthdays(today, persons, recipients, pickRandom, { week: byKind("birthday_week"), day: byKind("birthday") }),
     ...planWeekly(today, recipients, byKind("weekly"), pickRandom),
     ...planEventReminders(today, await eventInfos(today, today), "day"),
-  ];
+  ].filter((p) => !only || only.includes(p.kind as MorningKind));
   return { planned: plan.length, sent: await deliver(plan, today) };
 }
 
@@ -89,6 +92,7 @@ const WHEN = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Bue
 
 /** Al crear un evento: aviso a todo el grupo (menos a quien lo creó) con una frase al azar. */
 export async function notifyNewEvent(eventId: string, creatorId: string) {
+  if (!(await notificationEnabled("evento_nuevo"))) return 0;
   const admin = createAdminClient();
   const [{ data: e }, { data: people }, { data: pool }] = await Promise.all([
     admin.from("events").select("id, title, starts_at, all_day").eq("id", eventId).maybeSingle(),

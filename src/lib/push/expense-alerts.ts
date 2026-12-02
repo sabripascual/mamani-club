@@ -1,4 +1,5 @@
 import "server-only";
+import { notificationEnabled } from "@/lib/notifications/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/money/format";
 import { pushConfigured, sendToMember } from "./send";
@@ -17,6 +18,7 @@ async function nameOf(admin: ReturnType<typeof createAdminClient>, id: string) {
  * su parte a quien pagó el gasto (la invitada paga lo suyo).
  */
 export async function notifyGastoLoaded(gastoId: string, juntadaId: string, memberIds: string[], actorId: string) {
+  if (!(await notificationEnabled("gasto_cargado"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   await notifyPayerOfGasto(admin, gastoId, juntadaId, actorId);
@@ -71,6 +73,7 @@ export async function notifyGastoLoaded(gastoId: string, juntadaId: string, memb
 export async function notifyPaid(juntadaId: string, fromId: string, toId: string, amountCents: number, actorId: string) {
   if (!pushConfigured()) return;
   if (toId === actorId) return notifyPaymentConfirmed(juntadaId, fromId, toId, amountCents);
+  if (!(await notificationEnabled("te_pagaron"))) return;
   const admin = createAdminClient();
   const [{ data: j }, { data: subs }, from] = await Promise.all([
     admin.from("juntadas").select("title, currency").eq("id", juntadaId).single(),
@@ -88,6 +91,7 @@ export async function notifyPaid(juntadaId: string, fromId: string, toId: string
 
 /** Quien cobró marcó "Pagado": se lo confirmamos a quien transfirió. */
 async function notifyPaymentConfirmed(juntadaId: string, fromId: string, toId: string, amountCents: number) {
+  if (!(await notificationEnabled("pago_confirmado"))) return;
   const admin = createAdminClient();
   const [{ data: j }, { data: subs }, to] = await Promise.all([
     admin.from("juntadas").select("title, currency").eq("id", juntadaId).single(),
@@ -108,6 +112,7 @@ async function notifyPaymentConfirmed(juntadaId: string, fromId: string, toId: s
  * perrita!" a quien pagó el gasto, salvo que lo haya marcado ella misma.
  */
 export async function notifyGuestPaid(shareId: string, actorId: string) {
+  if (!(await notificationEnabled("te_pagaron"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   const { data: d } = await admin.from("v_guest_debts").select("juntada_id, currency, guest_name, responsible_id, creditor_id, amount_cents").eq("share_id", shareId).maybeSingle();
@@ -128,6 +133,7 @@ export async function notifyGuestPaid(shareId: string, actorId: string) {
 
 /** Si otra persona cargó un gasto que pagaste vos: aviso para que lo revises (podés editarlo y elegir tu alias). */
 async function notifyPayerOfGasto(admin: ReturnType<typeof createAdminClient>, gastoId: string, juntadaId: string, actorId: string) {
+  if (!(await notificationEnabled("gasto_a_tu_nombre"))) return;
   const { data: g } = await admin.from("expenses").select("title, amount_cents, currency, paid_by").eq("id", gastoId).maybeSingle();
   if (!g || g.paid_by === actorId) return;
   const [{ data: j }, { data: subs }, actor] = await Promise.all([
@@ -149,6 +155,7 @@ async function notifyPayerOfGasto(admin: ReturnType<typeof createAdminClient>, g
  * pagaron), menos a quien cargó, que ya están los gastos y cuánto debe cada una.
  */
 export async function notifyLoadFinished(juntadaId: string, actorId: string) {
+  if (!(await notificationEnabled("termine_de_cargar"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   const [{ data: j }, { data: att }, { data: gastos }, { data: transfers }, actor] = await Promise.all([
@@ -185,6 +192,7 @@ export async function notifyLoadFinished(juntadaId: string, actorId: string) {
 
 /** Se creó una juntada (sin gastos todavía): aviso a las asistentes, menos a quien la creó. */
 export async function notifyJuntadaCreated(juntadaId: string, actorId: string) {
+  if (!(await notificationEnabled("juntada_creada"))) return;
   if (!pushConfigured()) return;
   const admin = createAdminClient();
   const [{ data: j }, { data: att }, actor] = await Promise.all([
@@ -209,6 +217,7 @@ export async function notifyJuntadaCreated(juntadaId: string, actorId: string) {
 
 /** "Te sumaron a la juntada": a quienes otra integrante agregó con "+ Sumar". */
 export async function notifyAddedToJuntada(juntadaId: string, memberIds: string[], actorId: string) {
+  if (!(await notificationEnabled("te_sumaron"))) return;
   if (!pushConfigured() || memberIds.length === 0) return;
   const admin = createAdminClient();
   const [{ data: j }, { data: subs }, actor] = await Promise.all([

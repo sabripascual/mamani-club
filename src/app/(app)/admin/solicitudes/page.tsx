@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/session";
 import type { Metadata } from "next";
 import { Inbox } from "lucide-react";
 import { listMembers } from "@/lib/admin/queries";
@@ -19,6 +20,7 @@ const dateFmt = new Intl.DateTimeFormat("es-AR", {
 });
 
 export default async function RequestsPage() {
+  await requireAdmin();
   const supabase = await createClient();
   const [pending, rejected, active, { data: pwRequests }] = await Promise.all([
     listMembers(["pending"]), listMembers(["rejected"]), listMembers(["active"]),

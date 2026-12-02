@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/session";
 import type { Metadata } from "next";
 import { ScrollText } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -61,6 +62,7 @@ type Row = {
 };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ accion?: string }> }) {
+  await requireAdmin();
   const { accion } = await searchParams;
   const supabase = await createClient();
   let query = supabase

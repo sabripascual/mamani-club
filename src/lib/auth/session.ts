@@ -27,6 +27,13 @@ export async function requireActiveMember() {
   return session;
 }
 
+/** Admin o moderadora (notificaciones y categorías). */
+export async function requireModerator() {
+  const session = await requireActiveMember();
+  if (session.profile.role !== "admin" && session.profile.role !== "moderator") redirect("/");
+  return session;
+}
+
 export async function requireAdmin() {
   const session = await requireActiveMember();
   if (session.profile.role !== "admin") redirect("/");
