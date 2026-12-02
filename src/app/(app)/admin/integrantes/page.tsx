@@ -4,12 +4,18 @@ import { requireAdmin } from "@/lib/auth/session";
 import { Card } from "@/components/ui/card";
 import { MemberIdentity } from "@/components/admin/member-row";
 import { MemberActions } from "./member-actions";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Integrantes · MAMANÍ CLUB" };
 
 export default async function MembersPage() {
   const { profile: me } = await requireAdmin();
-  const members = await listMembers(["active", "inactive"]);
+  const supabase = await createClient();
+  const [members, { data: perms }] = await Promise.all([
+    listMembers(["active", "inactive"]),
+    supabase.from("moderator_permissions").select("member_id, can_broadcast"),
+  ]);
+  const canBroadcast = new Set((perms ?? []).filter((p) => p.can_broadcast).map((p) => p.member_id as string));
   const active = members.filter((m) => m.status === "active");
   const inactive = members.filter((m) => m.status === "inactive");
 
@@ -31,7 +37,7 @@ export default async function MembersPage() {
                   {m.status === "inactive" && <span className="rounded-full bg-powder px-2.5 py-1">Desactivada</span>}
                 </div>
               </div>
-              <MemberActions member={{ id: m.id, role: m.role, status: m.status, name: m.first_name }} isMe={m.id === me.id} />
+              <MemberActions member={{ id: m.id, role: m.role, status: m.status, name: m.first_name }} isMe={m.id === me.id} canBroadcast={canBroadcast.has(m.id)} />
             </Card>
           </li>
         ))}

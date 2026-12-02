@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import { KeyRound, UserMinus, UserPlus, Copy } from "lucide-react";
 import { resetMemberPassword, setMemberRole, setMemberStatus, type AdminResult } from "@/lib/admin/actions";
+import { setBroadcastPermission } from "@/lib/admin/notification-actions";
 import { ROLE_LABEL, type MemberRole, type MemberStatus } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 
 type M = { id: string; role: MemberRole; status: MemberStatus; name: string };
 
-export function MemberActions({ member, isMe }: { member: M; isMe: boolean }) {
+export function MemberActions({ member, isMe, canBroadcast = false }: { member: M; isMe: boolean; canBroadcast?: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState<string | null>(null);
@@ -44,6 +45,14 @@ export function MemberActions({ member, isMe }: { member: M; isMe: boolean }) {
             );
           })}
         </div>
+      )}
+      {member.status === "active" && member.role === "moderator" && (
+        <label className="flex items-center justify-between gap-3 rounded-2xl bg-cream p-3 text-sm">
+          <span><strong>Puede usar “Enviar ahora”</strong><span className="block text-xs text-graphite/55">Mandar notificaciones manuales a todo el grupo o a algunas.</span></span>
+          <input type="checkbox" className="size-5 accent-rose-dark" checked={canBroadcast} disabled={pending}
+            onChange={(e) => run(() => setBroadcastPermission(member.id, e.target.checked).then((r) => ({ ok: r.ok, error: r.error })),
+              e.target.checked ? `¿Dejar que ${member.name} mande notificaciones manuales?` : undefined)} />
+        </label>
       )}
       <div className="flex flex-wrap gap-2">
         {member.status === "active" && !isMe && (

@@ -38,10 +38,12 @@ const ACTION_LABELS: Record<string, string> = {
   password_request_approved: "Aprobó un cambio de contraseña",
   password_request_rejected: "Rechazó un cambio de contraseña",
   notification_setting_changed: "Cambió una notificación",
+  moderator_permission_changed: "Cambió el permiso de Enviar ahora",
+  notification_broadcast: "Envió una notificación manual",
 };
 
 const ENTITY_LABELS: Record<string, string> = {
-  events: "Evento", notification_messages: "Frase de notificación", notification_settings: "Notificación",
+  events: "Evento", notification_messages: "Frase de notificación", notification_settings: "Notificación", moderator_permissions: "Permiso de moderadora", notification_broadcast: "Envío manual",
   profiles: "Integrante", group_settings: "Configuración", categories: "Categoría", juntadas: "Juntada", expenses: "Gasto", payments: "Pago (histórico)", settlements: "Transferencia", photos: "Foto", photo_comments: "Comentario", password_reset_requests: "Pedido de contraseña",
 };
 
@@ -77,7 +79,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const rows = data ?? [];
 
   // Nombres de las personas involucradas (actoras y afectadas).
-  const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.entity === "profiles" ? r.entity_id : null]).filter(Boolean))] as string[];
+  const ids = [...new Set(rows.flatMap((r) => [r.actor_id, r.entity === "profiles" || r.entity === "moderator_permissions" ? r.entity_id : null]).filter(Boolean))] as string[];
   const { data: people } = ids.length
     ? await supabase.from("profiles").select("id, first_name, last_name, role").in("id", ids)
     : { data: [] };
@@ -88,6 +90,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     if (r.entity === "notification_settings") return catalogByKey.get(r.entity_id)?.title ?? (r.entity_id === "no_molestar" ? "No molestar" : r.entity_id);
     if (r.entity === "notification_messages") return String(r.new_values?.title ?? r.old_values?.title ?? "");
     if (r.entity === "categories") return String(r.new_values?.name ?? r.old_values?.name ?? "");
+    if (r.entity === "notification_broadcast") return `“${String(r.new_values?.titulo ?? "")}” a ${String(r.new_values?.destinatarias ?? "?")}`;
+    if (r.entity === "moderator_permissions") return name.get(r.entity_id) ?? "";
     return "";
   };
 
