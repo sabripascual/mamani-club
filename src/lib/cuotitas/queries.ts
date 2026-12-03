@@ -54,3 +54,18 @@ export async function myCuotitasMonth(memberId: string, month: string) {
   const sum = (rows: { amount_cents: unknown }[] | null) => (rows ?? []).reduce((a, r) => a + num(r.amount_cents), 0);
   return { iOwe: sum(mine), owedToMe: sum(owed), count: (mine ?? []).length + (owed ?? []).length };
 }
+
+/** Cuotas para la cajita "Créditos" del Inicio: las mías sin pagar (o del mes) y las que me deben. */
+export async function myCreditRows(memberId: string, month: string) {
+  const supabase = await createClient();
+  const [{ data: mine }, { data: owed }] = await Promise.all([
+    supabase.from("cuotita_installments").select("member_id, due_month, amount_cents, paid_at, cuotitas!inner(status, paid_by)")
+      .eq("member_id", memberId).eq("cuotitas.status", "active").or(`paid_at.is.null,due_month.eq.${month}`),
+    supabase.from("cuotita_installments").select("member_id, due_month, amount_cents, paid_at, cuotitas!inner(status, paid_by)")
+      .is("paid_at", null).eq("cuotitas.status", "active").eq("cuotitas.paid_by", memberId),
+  ]);
+  type R = { member_id: string; due_month: string; amount_cents: unknown; paid_at: string | null; cuotitas: { paid_by: string } };
+  return [...((mine ?? []) as unknown as R[]), ...((owed ?? []) as unknown as R[])].map((r) => ({
+    member_id: r.member_id, creditor_id: r.cuotitas.paid_by, due_month: r.due_month, amount_cents: num(r.amount_cents), paid: !!r.paid_at,
+  }));
+}

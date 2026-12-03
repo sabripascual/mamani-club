@@ -7,7 +7,8 @@ import { pendingRequestsCount } from "@/lib/admin/pending";
 import { requireActiveMember } from "@/lib/auth/session";
 import { getMemberBalances, getMembers, listJuntadas } from "@/lib/expenses/queries";
 import { RecentExpenses } from "@/components/expenses/recent-expenses";
-import { myCuotitasMonth } from "@/lib/cuotitas/queries";
+import { myCreditRows } from "@/lib/cuotitas/queries";
+import { creditSummary } from "@/lib/cuotitas/credit";
 import { birthdaysToday } from "@/lib/calendar/queries";
 import { CreditCard, Images, Trophy } from "lucide-react";
 import { loadDataset, parseYearMonth, type PeriodParams } from "@/lib/stats/load";
@@ -32,12 +33,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { profile } = await requireActiveMember();
   const today = todayAR();
   // Todo en una sola tanda de consultas en paralelo.
-  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, cuotitas, bell, pendingEvents] = await Promise.all([
+  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, creditRows, bell, pendingEvents] = await Promise.all([
     loadDataset(), getMemberBalances(profile.id), getMembers(), getAlbums({ limit: 12 }), listJuntadas({}, 3),
     profile.role === "admin" ? pendingRequestsCount() : Promise.resolve(0),
     signAvatarUrls([profile.avatar_path]).then((m) => (profile.avatar_path ? (m.get(profile.avatar_path) ?? null) : null)),
     birthdaysToday(today),
-    myCuotitasMonth(profile.id, `${today.slice(0, 7)}-01`),
+    myCreditRows(profile.id, `${today.slice(0, 7)}-01`),
     bellCount(profile.id),
     pendingRsvps(profile.id),
   ]);
@@ -91,7 +92,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <InstallHint />
 
       {/* Cómo venís: 😎 todo en 0 · 🐀 debo más · 🤑 me deben más · 😐 parejo. */}
-      <Link href="/gastos/balances" className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} block rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5 transition hover:bg-white`}>
+      <div className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5`}>
+        <Link href="/gastos/balances" className="block rounded-2xl transition hover:opacity-90">
         {(() => {
           const owe = mine?.i_owe_cents ?? 0, owed = mine?.owed_to_me_cents ?? 0;
           const [emoji, text, label] = owe === 0 && owed === 0 ? ["😎", "Clean, mamita.", "sin deudas"]
@@ -117,8 +119,33 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <p className="font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl">{formatMoney(mine?.owed_to_me_cents ?? 0, "ARS", { round: true })}</p>
           </div>
         </div>
-        <p className="mt-2 flex items-center justify-end gap-0.5 px-1 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></p>
-      </Link>
+        </Link>
+        {/* Créditos: saldo de cuotitas (− debo / + me deben), lo de este mes y semáforo. Lleva a Cuotitas. */}
+        {(() => {
+          const c = creditSummary(creditRows, profile.id, today, (v) => formatMoney(v, "ARS", { round: true }));
+          const light = !c.show || c.light === "ok"
+            ? { label: "Al día", cls: "bg-[#e3f6d3] text-[#2f6b10]", dot: "bg-[#4caf50]" }
+            : c.light === "soon"
+              ? { label: "Vence pronto", cls: "bg-[#fff1c2] text-[#8a5a00]", dot: "bg-[#f5b400]" }
+              : { label: "Atrasada", cls: "bg-[#ffd9dd] text-[#b3122a]", dot: "bg-[#e5383b]" };
+          return (
+            <Link href="/cuotitas" className="mt-2 flex items-center gap-2 rounded-2xl bg-[#ece9f6] p-3 transition hover:brightness-[0.98]">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-graphite/65">Créditos</span>
+                <span className={`block font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl ${c.balance < 0 ? "text-[#5b3fa3]" : c.balance > 0 ? "text-[#3d6b12]" : ""}`}>
+                  {c.balance < 0 ? "− " : c.balance > 0 ? "+ " : ""}{formatMoney(Math.abs(c.balance), "ARS", { round: true })}
+                </span>
+                <span className="block text-xs text-graphite/65">{c.show ? c.line : <>Sin cuotitas pendientes 😎 · <span className="font-semibold text-[#5b3fa3]">Cargá una</span></>}</span>
+              </span>
+              <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${light.cls}`}>
+                <span className={`size-2 rounded-full ${light.dot}`} aria-hidden />{light.label}
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-[#9b8fc4]" />
+            </Link>
+          );
+        })()}
+        <Link href="/gastos/balances" className="mt-2 flex items-center justify-end gap-0.5 px-1 text-sm font-semibold text-rose-dark">Ver detalle <ChevronRight className="size-4" /></Link>
+      </div>
 
       {pendingEvents.length > 0 && (
         <Link href="/calendario?vista=sin-responder" className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-white/80 p-4 ring-1 ring-graphite/5 transition hover:bg-white">
@@ -134,18 +161,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Link>
       )}
 
-      {cuotitas.count > 0 && (
-        <Link href="/cuotitas" className="mb-8 flex items-center gap-3 rounded-[var(--radius-card)] bg-lime/60 p-4 ring-1 ring-lime transition hover:bg-lime/80">
-          <span className="text-2xl" aria-hidden>💳</span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg font-semibold">Cuotitas del mes</span>
-            <span className="block text-sm text-graphite/70">
-              {[cuotitas.iOwe ? `Este mes pagás ${formatMoney(cuotitas.iOwe)}` : null, cuotitas.owedToMe ? `te vuelven ${formatMoney(cuotitas.owedToMe)}` : null].filter(Boolean).join(" · ")}
-            </span>
-          </span>
-          <ChevronRight className="size-5 text-graphite/40" />
-        </Link>
-      )}
 
       <div className="mb-8"><RecentExpenses items={recent.map((j) => ({ id: j.id, title: j.title, occurred_on: j.occurred_on, settlement_status: j.summary?.settlement_status ?? "empty", attended: attended.has(j.id) }))} /></div>
 
