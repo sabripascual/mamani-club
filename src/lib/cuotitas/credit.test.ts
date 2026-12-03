@@ -4,7 +4,7 @@ import { creditSummary, type CreditRow } from "./credit";
 const money = (c: number) => `$${c / 100}`;
 const r = (o: Partial<CreditRow>): CreditRow => ({ member_id: "yo", creditor_id: "sabri", due_month: "2026-12-01", amount_cents: 500000, paid: false, ...o });
 
-describe("Créditos del Inicio", () => {
+describe("Cajita Cuotitas del Inicio", () => {
   it("saldo negativo con lo que debo y lo de este mes, amarillo del 1 al 5", () => {
     const s = creditSummary([r({}), r({ due_month: "2027-01-01" })], "yo", "2026-12-03", money);
     expect([s.balance, s.light, s.line]).toEqual([-1000000, "soon", "Este mes pagás $5000 · vence el 5"]);

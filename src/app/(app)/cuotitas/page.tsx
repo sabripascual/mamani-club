@@ -33,7 +33,7 @@ function group(list: Installment[], byId: Map<string, Cuotita>) {
 
 /** Las Cuotitas: compras en cuotas y préstamos, aparte de las juntadas. */
 export default async function CuotitasPage({ searchParams }: { searchParams: Promise<{ mias?: string }> }) {
-  // ?mias=1: "Tus créditos" (desde el Inicio), solo las cuotitas donde estoy. Sin eso, todas las del club.
+  // ?mias=1: "Tus cuotitas" (desde el Inicio), solo las cuotitas donde estoy. Sin eso, todas las del club.
   const onlyMine = (await searchParams).mias === "1";
   const { profile } = await requireActiveMember();
   const me = profile.id;
@@ -65,7 +65,7 @@ export default async function CuotitasPage({ searchParams }: { searchParams: Pro
     <>
       {onlyMine ? (
         <>
-          <PageHeader eyebrow="Créditos 💳" title="Tus créditos">
+          <PageHeader eyebrow="Cuotitas 💳" title="Tus cuotitas">
             Solo las cuotitas y préstamos en los que estás vos: lo que pagás y lo que te devuelven.
           </PageHeader>
           <Link href="/cuotitas" className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-rose-dark">Ver todas las cuotitas del club <ChevronRight className="size-4" /></Link>
