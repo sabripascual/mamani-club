@@ -1,5 +1,5 @@
 /**
- * "Créditos" del Inicio (función pura, testeable): saldo de cuotitas y semáforo.
+ * Cajita "Cuotitas" del Inicio (función pura, testeable): saldo de cuotitas y semáforo.
  *  - Saldo = lo que me deben de cuotitas − lo que debo (todas las cuotas sin pagar).
  *  - Semáforo, solo de lo que pago yo (mismo calendario que los recordatorios: del 1 al 5):
  *    🟢 al día · 🟡 vence pronto (cuota del mes sin pagar, días 1 a 5) · 🔴 atrasada.

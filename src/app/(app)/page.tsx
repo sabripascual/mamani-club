@@ -120,7 +120,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </div>
         </Link>
-        {/* Créditos: saldo de cuotitas (− debo / + me deben), lo de este mes y semáforo. Lleva a Cuotitas. */}
+        {/* Cuotitas: saldo de cuotitas (− debo / + me deben), lo de este mes y semáforo. Lleva a Cuotitas. */}
         {(() => {
           const c = creditSummary(creditRows, profile.id, today, (v) => formatMoney(v, "ARS", { round: true }));
           const light = !c.show || c.light === "ok"
@@ -129,9 +129,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               ? { label: "Vence pronto", cls: "bg-[#fff1c2] text-[#8a5a00]", dot: "bg-[#f5b400]" }
               : { label: "Atrasada", cls: "bg-[#ffd9dd] text-[#b3122a]", dot: "bg-[#e5383b]" };
           return (
-            <Link href="/cuotitas" className="mt-2 flex items-center gap-2 rounded-2xl bg-[#ece9f6] p-3 transition hover:brightness-[0.98]">
+            <Link href="/cuotitas?mias=1" className="mt-2 flex items-center gap-2 rounded-2xl bg-[#ece9f6] p-3 transition hover:brightness-[0.98]">
               <span className="min-w-0 flex-1">
-                <span className="block text-sm text-graphite/65">Créditos</span>
+                <span className="block text-sm text-graphite/65">Cuotitas</span>
                 <span className={`block font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl ${c.balance < 0 ? "text-[#5b3fa3]" : c.balance > 0 ? "text-[#3d6b12]" : ""}`}>
                   {c.balance < 0 ? "− " : c.balance > 0 ? "+ " : ""}{formatMoney(Math.abs(c.balance), "ARS", { round: true })}
                 </span>

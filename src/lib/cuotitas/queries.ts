@@ -55,7 +55,7 @@ export async function myCuotitasMonth(memberId: string, month: string) {
   return { iOwe: sum(mine), owedToMe: sum(owed), count: (mine ?? []).length + (owed ?? []).length };
 }
 
-/** Cuotas para la cajita "Créditos" del Inicio: las mías sin pagar (o del mes) y las que me deben. */
+/** Cuotas para la cajita "Cuotitas" del Inicio: las mías sin pagar (o del mes) y las que me deben. */
 export async function myCreditRows(memberId: string, month: string) {
   const supabase = await createClient();
   const [{ data: mine }, { data: owed }] = await Promise.all([
