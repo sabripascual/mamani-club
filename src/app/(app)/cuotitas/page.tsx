@@ -32,7 +32,9 @@ function group(list: Installment[], byId: Map<string, Cuotita>) {
 }
 
 /** Las Cuotitas: compras en cuotas y préstamos, aparte de las juntadas. */
-export default async function CuotitasPage() {
+export default async function CuotitasPage({ searchParams }: { searchParams: Promise<{ mias?: string }> }) {
+  // ?mias=1: "Tus créditos" (desde el Inicio), solo las cuotitas donde estoy. Sin eso, todas las del club.
+  const onlyMine = (await searchParams).mias === "1";
   const { profile } = await requireActiveMember();
   const me = profile.id;
   const month = monthOf(todayAR());
@@ -51,7 +53,9 @@ export default async function CuotitasPage() {
   const comingBack = unpaid.filter((i) => byId.get(i.cuotita_id)?.paid_by === me);
 
   const states = { activa: [] as Cuotita[], terminada: [] as Cuotita[], anulada: [] as Cuotita[] };
-  for (const c of cuotitas) states[cuotitaState(c, installments)].push(c);
+  const involved = (c: Cuotita) => c.paid_by === me || installments.some((i) => i.cuotita_id === c.id && i.member_id === me);
+  const listed = onlyMine ? cuotitas.filter(involved) : cuotitas;
+  for (const c of listed) states[cuotitaState(c, installments)].push(c);
   const progress = (c: Cuotita) => {
     const mine = installments.filter((i) => i.cuotita_id === c.id);
     return { paid: mine.filter((i) => i.paid_at).length, total: mine.length };
@@ -59,10 +63,21 @@ export default async function CuotitasPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Mamaní te banca 💳" title="Las Cuotitas">
-        Compras con tarjeta en cuotas y préstamos entre amigas. Te avisamos del 1 al 5 de cada mes.
-      </PageHeader>
-      <ActionCard href="/cuotitas/nueva" className="mb-6" title="Nueva cuotita" subtitle="Una compra en cuotas o un préstamo" />
+      {onlyMine ? (
+        <>
+          <PageHeader eyebrow="Créditos 💳" title="Tus créditos">
+            Solo las cuotitas y préstamos en los que estás vos: lo que pagás y lo que te devuelven.
+          </PageHeader>
+          <Link href="/cuotitas" className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-rose-dark">Ver todas las cuotitas del club <ChevronRight className="size-4" /></Link>
+        </>
+      ) : (
+        <>
+          <PageHeader eyebrow="Mamaní te banca 💳" title="Las Cuotitas">
+            Compras con tarjeta en cuotas y préstamos entre amigas. Te avisamos del 1 al 5 de cada mes.
+          </PageHeader>
+          <ActionCard href="/cuotitas/nueva" className="mb-6" title="Nueva cuotita" subtitle="Una compra en cuotas o un préstamo" />
+        </>
+      )}
 
       <div className="mb-2 grid grid-cols-2 gap-3">
         <Card className="bg-rose/20">
@@ -125,8 +140,10 @@ export default async function CuotitasPage() {
         </section>
       )}
 
-      {cuotitas.length === 0 ? (
-        <EmptyState icon={CreditCard} title="Todavía no hay cuotitas">Cargá una compra en cuotas o un préstamo y nosotras nos acordamos de cobrar.</EmptyState>
+      {listed.length === 0 ? (
+        <EmptyState icon={CreditCard} title={onlyMine ? "No estás en ninguna cuotita" : "Todavía no hay cuotitas"}>
+          {onlyMine ? <Link href="/cuotitas/nueva" className="font-semibold text-rose-dark">Cargá una compra en cuotas o un préstamo</Link> : "Cargá una compra en cuotas o un préstamo y nosotras nos acordamos de cobrar."}
+        </EmptyState>
       ) : (
         (["activa", "terminada", "anulada"] as const).map((st) => states[st].length > 0 && (
           <section key={st} className="mb-8">
