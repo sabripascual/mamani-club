@@ -5,7 +5,7 @@ import { MemoriesCarousel } from "@/components/photos/memories-carousel";
 import { PendingRequestsBanner } from "@/components/admin/pending-banner";
 import { pendingRequestsCount } from "@/lib/admin/pending";
 import { requireActiveMember } from "@/lib/auth/session";
-import { getMemberBalances, getMembers, listJuntadas } from "@/lib/expenses/queries";
+import { getGuestReceivables, getMemberBalances, getMembers, listJuntadas } from "@/lib/expenses/queries";
 import { RecentExpenses } from "@/components/expenses/recent-expenses";
 import { myCreditRows } from "@/lib/cuotitas/queries";
 import { creditSummary } from "@/lib/cuotitas/credit";
@@ -33,7 +33,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { profile } = await requireActiveMember();
   const today = todayAR();
   // Todo en una sola tanda de consultas en paralelo.
-  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, creditRows, bell, pendingEvents] = await Promise.all([
+  const [dataset, balances, { byId }, albums, recent, pendingRequests, myAvatar, cumples, creditRows, bell, pendingEvents, guestOwed] = await Promise.all([
     loadDataset(), getMemberBalances(profile.id), getMembers(), getAlbums({ limit: 12 }), listJuntadas({}, 3),
     profile.role === "admin" ? pendingRequestsCount() : Promise.resolve(0),
     signAvatarUrls([profile.avatar_path]).then((m) => (profile.avatar_path ? (m.get(profile.avatar_path) ?? null) : null)),
@@ -41,8 +41,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     myCreditRows(profile.id, `${today.slice(0, 7)}-01`),
     bellCount(profile.id),
     pendingRsvps(profile.id),
+    getGuestReceivables(profile.id),
   ]);
   const mine = balances.find((b) => b.currency === "ARS");
+  // "Te deben" = lo que me deben las integrantes + lo que me deben las invitadas de mis gastos.
+  const owedToMe = (mine?.owed_to_me_cents ?? 0) + guestOwed.filter((g) => g.currency === "ARS").reduce((a, g) => a + g.amount_cents, 0);
   // ¿Fui a las últimas juntadas? Sale de los datos de las estadísticas (sin otra consulta).
   const attended = new Set(dataset.attendees.filter((a) => a.member_id === profile.id).map((a) => a.juntada_id));
   const { year, month, filters } = parseYearMonth(sp, today);
@@ -95,7 +98,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <div className={`${pendingEvents.length > 0 ? "mb-4" : "mb-8"} rounded-[var(--radius-card)] bg-white/80 p-3 ring-1 ring-graphite/5`}>
         <Link href="/gastos/balances" className="block rounded-2xl transition hover:opacity-90">
         {(() => {
-          const owe = mine?.i_owe_cents ?? 0, owed = mine?.owed_to_me_cents ?? 0;
+          const owe = mine?.i_owe_cents ?? 0, owed = owedToMe;
           const [emoji, text, label] = owe === 0 && owed === 0 ? ["😎", "Clean, mamita.", "sin deudas"]
             : owe > owed ? ["🐀", "Perfilando a Roedor", "debés más de lo que te deben"]
             : owed > owe ? ["🤑", "Empezá a cobrarles", "te deben más de lo que debés"]
@@ -116,7 +119,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
           <div className="min-w-0 rounded-2xl bg-powder/60 p-3">
             <p className="text-sm text-graphite/65">Te deben</p>
-            <p className="font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl">{formatMoney(mine?.owed_to_me_cents ?? 0, "ARS", { round: true })}</p>
+            <p className="font-display text-xl font-semibold whitespace-nowrap tabular-nums min-[400px]:text-2xl">{formatMoney(owedToMe, "ARS", { round: true })}</p>
           </div>
         </div>
         </Link>

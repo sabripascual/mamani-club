@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createHash } from "node:crypto";
 import { ArrowRight, Check, ChevronDown, Scale, Sparkles } from "lucide-react";
 import { requireActiveMember } from "@/lib/auth/session";
-import { getMembers, getPendingTransfers } from "@/lib/expenses/queries";
+import { getGuestReceivables, getMembers, getPendingTransfers } from "@/lib/expenses/queries";
 import { createClient } from "@/lib/supabase/server";
 import { getAliases } from "@/lib/profile/aliases";
 import { refundAliasFor } from "@/lib/expenses/refund-alias";
@@ -25,17 +25,17 @@ export async function BalanceView({ mode }: { mode: "mine" | "group" }) {
   const { profile } = await requireActiveMember();
   const me = profile.id;
   const isAdmin = profile.role === "admin";
-  const [transfers, { byId }] = await Promise.all([getPendingTransfers(), getMembers()]);
+  const [transfers, { byId }, guestOwed] = await Promise.all([getPendingTransfers(), getMembers(), mode === "mine" ? getGuestReceivables(me) : Promise.resolve([])]);
 
   const relevant = mode === "mine" ? transfers.filter((t) => t.from_member === me || t.to_member === me) : transfers;
-  if (relevant.length === 0) {
+  if (relevant.length === 0 && guestOwed.length === 0) {
     return mode === "mine"
       ? <EmptyState icon={Scale} title="¡Estás a mano! 🤑">No le debés nada a nadie y nadie te debe.</EmptyState>
       : <EmptyState icon={Scale} title="¡Todo saldado! 🎉">No hay deudas pendientes en ninguna juntada.</EmptyState>;
   }
 
   const supabase = await createClient();
-  const juntadaIds = [...new Set(transfers.map((t) => t.juntada_id))];
+  const juntadaIds = [...new Set([...transfers.map((t) => t.juntada_id), ...guestOwed.map((g) => g.juntada_id)])];
   const [{ data: juntadas }, { data: gastos }, aliasesBy, { data: offsets }] = await Promise.all([
     supabase.from("juntadas").select("id, title, occurred_on").in("id", juntadaIds),
     supabase.from("expenses").select("juntada_id, paid_by, refund_alias, created_at").in("juntada_id", juntadaIds).eq("status", "active"),
@@ -50,7 +50,7 @@ export async function BalanceView({ mode }: { mode: "mine" | "group" }) {
   const aliasFor = (member: string, ids: string[]) =>
     refundAliasFor((gastos ?? []).filter((g) => ids.includes(g.juntada_id)), member, aliasesBy.get(member)?.[0]?.alias);
   const name = (id: string) => memberName(byId.get(id), me);
-  const currencies = [...new Set(relevant.map((t) => t.currency))].sort();
+  const currencies = [...new Set([...relevant.map((t) => t.currency), ...guestOwed.map((g) => g.currency)])].sort();
 
   /** Fila de Debés / Te deben: total por persona y, al tocar, el detalle por juntada. */
   const personRow = (p: PersonDebt, owe: boolean) => {
@@ -181,6 +181,9 @@ export async function BalanceView({ mode }: { mode: "mine" | "group" }) {
         const list = transfers.filter((t) => t.currency === cur);
         const iOwe = byPerson(list, me, "owe");
         const owedToMe = byPerson(list, me, "owed");
+        // Invitadas de mis gastos: me pagan directo (no pasan por el saldo de la juntada).
+        const guests = guestOwed.filter((g) => g.currency === cur);
+        const guestsTotal = guests.reduce((a, g) => a + g.amount_cents, 0);
         const sum = (l: PersonDebt[]) => l.reduce((a, p) => a + p.total, 0);
         // Todas las deudas por dirección (sin compensar), para "Deudas de todo el grupo".
         const directions = new Map<string, { from: string; to: string; total: number; n: number }>();
@@ -213,11 +216,38 @@ export async function BalanceView({ mode }: { mode: "mine" | "group" }) {
             <div className="mb-8 rounded-[var(--radius-card)] bg-powder/60 p-4">
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="font-display text-xl">Te deben</h3>
-                <span className="font-display text-2xl font-semibold tabular-nums">{formatMoney(sum(owedToMe), cur)}</span>
+                <span className="font-display text-2xl font-semibold tabular-nums">{formatMoney(sum(owedToMe) + guestsTotal, cur)}</span>
               </div>
-              {owedToMe.length === 0
+              {owedToMe.length === 0 && guests.length === 0
                 ? <p className="mt-1 text-sm text-graphite/65">Nadie te debe nada.</p>
-                : <ul className="mt-3 flex flex-col gap-2">{owedToMe.map((p) => personRow(p, false))}</ul>}
+                : (
+                  <ul className="mt-3 flex flex-col gap-2">
+                    {owedToMe.map((p) => personRow(p, false))}
+                    {guests.length > 0 && (
+                      <li>
+                        <details className="group rounded-2xl bg-white/85">
+                          <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-lime text-sm font-bold">👯</span>
+                            <p className="min-w-0 flex-1 truncate text-sm"><strong>Invitadas</strong> <span className="text-graphite/55">· te pagan directo</span></p>
+                            <span className="shrink-0 text-right">
+                              <span className="block font-semibold tabular-nums">{formatMoney(guestsTotal, cur)}</span>
+                              <span className="text-[11px] text-graphite/50">{guests.length} {guests.length === 1 ? "invitada" : "invitadas"}</span>
+                            </span>
+                            <ChevronDown className="size-4 shrink-0 text-graphite/40 transition group-open:rotate-180" />
+                          </summary>
+                          <ul className="flex flex-col gap-1 border-t border-graphite/5 px-3 pt-2 pb-3 text-sm">
+                            {guests.map((g, i) => (
+                              <li key={`${g.juntada_id}-${g.guest_name}-${i}`} className="flex items-center justify-between gap-3">
+                                <Link href={`/gastos/${g.juntada_id}#invitadas`} className="min-w-0 truncate hover:underline">{g.guest_name} · {title(g.juntada_id)}</Link>
+                                <span className="shrink-0 tabular-nums">{formatMoney(g.amount_cents, cur)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      </li>
+                    )}
+                  </ul>
+                )}
             </div>
             </>}
 
