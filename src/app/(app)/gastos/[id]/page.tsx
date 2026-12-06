@@ -121,7 +121,8 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
               {owe ? <><strong>Debés {formatMoney(total, j.currency)}</strong> en esta juntada</> : <><strong>Te deben {formatMoney(total, j.currency)}</strong> en esta juntada</>}
               {!owe && fromGuests > 0 && (
                 <span className="block text-xs text-graphite/70">
-                  {formatMoney(memberNet, j.currency, { round: true })} de integrantes · {formatMoney(fromGuests, j.currency, { round: true })} de <a href="#invitadas" className="underline">invitadas</a>
+                  {memberNet > 0 && <>{formatMoney(memberNet, j.currency, { round: true })} de integrantes · </>}
+                  {formatMoney(fromGuests, j.currency, { round: true })} de <a href="#invitadas" className="underline">invitadas</a>
                 </span>
               )}
               {owe && fromGuests > 0 && (
