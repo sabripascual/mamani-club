@@ -107,12 +107,31 @@ export default async function JuntadaPage({ params, searchParams }: { params: Pr
           </div>
           {status && <StatusChip status={status.settlement_status} />}
         </div>
-        {myNet && myNet.net_cents !== 0 && (
-          <div className={`mt-4 rounded-2xl p-3 text-sm ${myNet.net_cents < 0 ? "bg-rose/20" : "bg-lime/70"}`}>
-            {myNet.net_cents < 0 ? <><strong>Debés {formatMoney(-myNet.net_cents, j.currency)}</strong> en esta juntada</> : <><strong>Te deben {formatMoney(myNet.net_cents, j.currency)}</strong> en esta juntada</>}
-            <span className="block text-xs text-graphite/60">Pagaste {formatMoney(myNet.paid_cents, j.currency, { round: true })} · consumiste {formatMoney(myNet.consumed_cents, j.currency, { round: true })}</span>
-          </div>
-        )}
+        {(() => {
+          // Lo que me deben las integrantes (saldo de la juntada) + lo que me deben las invitadas
+          // de mis gastos (le pagan directo a quien pagó, por eso va aparte en el saldo).
+          const memberNet = myNet?.net_cents ?? 0;
+          const fromGuests = guestDebts.filter((d) => d.creditor === me && !d.guest_paid_at).reduce((a, d) => a + d.amount_cents, 0);
+          if (!myNet && fromGuests === 0) return null;
+          if (memberNet === 0 && fromGuests === 0) return null;
+          const owe = memberNet < 0;
+          const total = owe ? -memberNet : memberNet + fromGuests;
+          return (
+            <div className={`mt-4 rounded-2xl p-3 text-sm ${owe ? "bg-rose/20" : "bg-lime/70"}`}>
+              {owe ? <><strong>Debés {formatMoney(total, j.currency)}</strong> en esta juntada</> : <><strong>Te deben {formatMoney(total, j.currency)}</strong> en esta juntada</>}
+              {!owe && fromGuests > 0 && (
+                <span className="block text-xs text-graphite/70">
+                  {memberNet > 0 && <>{formatMoney(memberNet, j.currency, { round: true })} de integrantes · </>}
+                  {formatMoney(fromGuests, j.currency, { round: true })} de <a href="#invitadas" className="underline">invitadas</a>
+                </span>
+              )}
+              {owe && fromGuests > 0 && (
+                <span className="block text-xs text-graphite/70">Y tus invitadas en tus gastos te deben {formatMoney(fromGuests, j.currency, { round: true })} (ver <a href="#invitadas" className="underline">invitadas</a>)</span>
+              )}
+              {myNet && <span className="block text-xs text-graphite/60">Pagaste {formatMoney(myNet.paid_cents, j.currency, { round: true })} · consumiste {formatMoney(myNet.consumed_cents, j.currency, { round: true })}</span>}
+            </div>
+          );
+        })()}
       </Card>
 
       {/* Cómo saldamos */}
