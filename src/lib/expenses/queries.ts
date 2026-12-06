@@ -195,3 +195,14 @@ export async function getJuntadaGuests(juntadaId: string) {
   }
   return [...seen.values()];
 }
+
+/** Lo que me deben las invitadas de mis gastos (le pagan directo a quien pagó, sin pasar por el saldo). */
+export async function getGuestReceivables(memberId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("v_guest_debts").select("juntada_id, currency, guest_name, responsible_id, amount_cents")
+    .eq("creditor_id", memberId).is("guest_paid_at", null);
+  return (data ?? []).map((r) => ({
+    juntada_id: r.juntada_id as string, currency: r.currency as string, guest_name: r.guest_name as string,
+    responsible_id: r.responsible_id as string, amount_cents: num(r.amount_cents),
+  }));
+}
