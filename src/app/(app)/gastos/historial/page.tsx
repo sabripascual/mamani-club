@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { History } from "lucide-react";
 import { requireActiveMember } from "@/lib/auth/session";
-import { getMemberMovements } from "@/lib/expenses/queries";
+import { getGuestReceivables, getMemberMovements, guestOwedByJuntada, withGuests } from "@/lib/expenses/queries";
 import { formatDay, formatMonth, monthKey } from "@/lib/dates";
 import { formatMoney } from "@/lib/money/format";
 import { PageHeader } from "@/components/ui/page-header";
@@ -23,7 +23,10 @@ const FILTERS = [
 export default async function HistorialPage({ searchParams }: { searchParams: Promise<{ filtro?: string }> }) {
   const { filtro = "" } = await searchParams;
   const { profile } = await requireActiveMember();
-  const all = await getMemberMovements(profile.id);
+  const [moves, guestRows] = await Promise.all([getMemberMovements(profile.id), getGuestReceivables(profile.id)]);
+  // Mi saldo en cada juntada, contando lo que me deben las invitadas de mis gastos.
+  const fromGuests = guestOwedByJuntada(guestRows);
+  const all = moves.map((m) => ({ ...m, net_cents: withGuests(m.net_cents, fromGuests.get(m.juntada.id) ?? 0) }));
   const state = (net: number) => (net < 0 ? "debo" : net > 0 ? "me-deben" : "a-mano");
   const list = all.filter((m) => !filtro || state(m.net_cents) === filtro);
   // Las que debo, primero (la más vieja arriba); el resto, por mes.
