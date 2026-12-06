@@ -196,6 +196,19 @@ export async function getJuntadaGuests(juntadaId: string) {
   return [...seen.values()];
 }
 
+/** Lo que me deben las invitadas, sumado por juntada. */
+export function guestOwedByJuntada(rows: { juntada_id: string; amount_cents: number }[]) {
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(r.juntada_id, (m.get(r.juntada_id) ?? 0) + r.amount_cents);
+  return m;
+}
+
+/**
+ * Mi saldo en una juntada contando a las invitadas: si me deben (o estoy a mano), se suma
+ * lo que me deben las invitadas de mis gastos. Si debo, queda lo que debo.
+ */
+export const withGuests = (net: number, fromGuests: number) => (net >= 0 ? net + fromGuests : net);
+
 /** Lo que me deben las invitadas de mis gastos (le pagan directo a quien pagó, sin pasar por el saldo). */
 export async function getGuestReceivables(memberId: string) {
   const supabase = await createClient();

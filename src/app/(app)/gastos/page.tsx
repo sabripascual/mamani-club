@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus, ReceiptText } from "lucide-react";
 import { requireActiveMember } from "@/lib/auth/session";
-import { getJuntadaTypes, getMembers, listJuntadas, type JuntadaFilters } from "@/lib/expenses/queries";
+import { getGuestReceivables, getJuntadaTypes, getMembers, guestOwedByJuntada, listJuntadas, withGuests, type JuntadaFilters } from "@/lib/expenses/queries";
 import { createClient } from "@/lib/supabase/server";
 import { formatMonth, monthKey, MONTHS } from "@/lib/dates";
 import { formatMoney } from "@/lib/money/format";
@@ -34,7 +34,12 @@ export default async function JuntadasPage({ searchParams }: { searchParams: Pro
   const { data: mine } = juntadas.length
     ? await supabase.from("v_juntada_member_balances").select("juntada_id, net_cents").eq("member_id", profile.id).in("juntada_id", juntadas.map((j) => j.id))
     : { data: [] };
-  const myNet = new Map((mine ?? []).map((r) => [r.juntada_id as string, Number(r.net_cents)]));
+  // Mi saldo en cada juntada, contando lo que me deben las invitadas de mis gastos.
+  const fromGuests = guestOwedByJuntada(await getGuestReceivables(profile.id));
+  const myNet = new Map(juntadas.map((j) => {
+    const n = Number((mine ?? []).find((r) => r.juntada_id === j.id)?.net_cents ?? 0);
+    return [j.id, withGuests(n, fromGuests.get(j.id) ?? 0)] as const;
+  }).filter(([id, v]) => v !== 0 || (mine ?? []).some((r) => r.juntada_id === id)));
 
   // Primero, las juntadas en las que debo (la más vieja arriba); el resto, por mes.
   const owing = juntadas.filter((j) => (myNet.get(j.id) ?? 0) < 0).sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
